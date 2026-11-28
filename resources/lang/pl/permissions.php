@@ -3,11 +3,12 @@
 declare(strict_types=1);
 
 /**
- * Polecenie `videocore:permissions` (przestrzeń videocore::permissions).
+ * The `videocore:permissions` command (namespace videocore::permissions).
  */
 return [
-    'nothing' => 'Niczego nie brakowało: :permissions istnieją i ma je każda rola z setting_access.',
+    'nothing' => 'Niczego nie brakowało: :permissions istnieją i mają je :grantees.',
     'created' => 'Utworzono uprawnienie: :permission',
-    'granted' => 'Nadane rolom z :reference: :count',
-    'unheld' => 'Żadna rola nie ma :permissions: żadna rola nie ma też :reference. Nadaj je na ekranie ról w panelu administracyjnym.',
+    'granted' => 'Nadane (:grantees): :count',
+    'unheld' => 'Żadna rola nie ma :permissions (odbiorcy: :grantees). Nadaj je na ekranie ról w panelu administracyjnym.',
+    'missing' => 'Sterownik :driver nie zainstalował: :permissions. Zdefiniuj te uprawnienia w sklepie albo wybierz inny videocore.permissions.driver.',
 ];

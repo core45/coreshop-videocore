@@ -11,32 +11,37 @@ use Illuminate\Console\Command;
 
 /**
  * `videocore:permissions`: creates the admin permissions `videocore_access` and `videocore_manage` when they
- * are missing and grants them to every role that holds `setting_access` ({@see PermissionInstaller}). Safe to
- * run any number of times; it never removes a permission or a grant. Needed when the host seeds its
- * permission tables after the package migrations ran. Exit code 0.
+ * are missing and grants them through the permission driver ({@see PermissionInstaller}). Safe to run any
+ * number of times; it never removes a permission or a grant. Needed when the host seeds its permission
+ * tables after the package migrations ran. Exit code 0.
  */
-#[Description('Create the VideoCore admin permissions when missing and grant them to the roles holding setting_access')]
+#[Description('Create the VideoCore admin permissions when missing and grant them through the configured permission driver')]
 #[Signature('videocore:permissions')]
 final class PermissionsCommand extends Command
 {
     public function handle(PermissionInstaller $installer): int
     {
-        $result = $installer->install();
+        $driver = $installer->driver();
+        $result = $driver->install();
 
         if ($result['created'] === [] && $result['granted'] === 0) {
-            $this->info(__('videocore::permissions.nothing', ['permissions' => implode(', ', PermissionInstaller::PERMISSIONS)]));
+            $this->info(__('videocore::permissions.nothing', ['permissions' => implode(', ', PermissionInstaller::PERMISSIONS), 'grantees' => $driver->grantees()]));
         } else {
             foreach ($result['created'] as $title) {
                 $this->info(__('videocore::permissions.created', ['permission' => $title]));
             }
 
-            $this->info(__('videocore::permissions.granted', ['count' => $result['granted'], 'reference' => PermissionInstaller::REFERENCE_PERMISSION]));
+            $this->info(__('videocore::permissions.granted', ['count' => $result['granted'], 'grantees' => $driver->grantees()]));
         }
 
-        $problems = $installer->problems();
+        $problems = $driver->problems();
 
         if ($problems['unheld'] !== []) {
-            $this->warn(__('videocore::permissions.unheld', ['permissions' => implode(', ', $problems['unheld']), 'reference' => PermissionInstaller::REFERENCE_PERMISSION]));
+            $this->warn(__('videocore::permissions.unheld', ['permissions' => implode(', ', $problems['unheld']), 'grantees' => $driver->grantees()]));
+        }
+
+        if ($problems['missing'] !== []) {
+            $this->warn(__('videocore::permissions.missing', ['permissions' => implode(', ', $problems['missing']), 'driver' => $driver->name()]));
         }
 
         return self::SUCCESS;

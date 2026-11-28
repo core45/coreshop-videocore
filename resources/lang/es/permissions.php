@@ -6,8 +6,9 @@ declare(strict_types=1);
  * The `videocore:permissions` command (namespace videocore::permissions).
  */
 return [
-    'nothing' => 'No faltaba nada: :permissions existen y todos los roles con setting_access los tienen.',
+    'nothing' => 'No faltaba nada: :permissions existen y :grantees los tienen.',
     'created' => 'Permiso creado: :permission',
-    'granted' => 'Permisos añadidos a los roles que tienen :reference: :count',
-    'unheld' => 'Ningún rol tiene :permissions: tampoco ningún rol tiene :reference. Concédelos en la pantalla de roles de administración.',
+    'granted' => 'Asignaciones añadidas a :grantees: :count',
+    'unheld' => 'Ningún rol tiene :permissions (destinatarios: :grantees). Asígnalos en la pantalla de roles del administrador.',
+    'missing' => 'El controlador :driver no instaló: :permissions. Define estas capacidades en la tienda o elige otro videocore.permissions.driver.',
 ];

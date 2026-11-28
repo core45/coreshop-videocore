@@ -12,10 +12,10 @@ use Core45\VideoCore\Support\PermissionInstaller;
 use Throwable;
 
 /**
- * The admin Videos menu needs the permissions `videocore_access` and `videocore_manage`, held by at least
- * one role. FAIL when one is missing (a host seeder that rebuilds the permission tables after the package
- * migrations removes them) or no role holds it. Reads only the shop database, so it runs whether or not
- * VideoCore is configured.
+ * The admin pages need the permissions `videocore_access` and `videocore_manage`. FAIL when one is missing
+ * from the permission driver's store (a host seeder that rebuilds the permission tables after the package
+ * migrations removes them) or no role holds it; with the `none` driver, when an ability is not defined on
+ * the Gate. Reads only the shop database, so it runs whether or not VideoCore is configured.
  */
 #[CheckOrder(95)]
 final readonly class PermissionsCheck implements Check
@@ -30,9 +30,10 @@ final readonly class PermissionsCheck implements Check
     public function run(DoctorContext $context): CheckResult
     {
         try {
-            $problems = $this->installer->problems();
+            $driver = $this->installer->driver();
+            $problems = $driver->problems();
         } catch (Throwable) {
-            return CheckResult::fail('the permission tables cannot be read');
+            return CheckResult::fail('the permission store of videocore.permissions.driver cannot be read');
         }
 
         $details = [];
@@ -46,9 +47,13 @@ final readonly class PermissionsCheck implements Check
         }
 
         if ($details === []) {
-            return CheckResult::ok(implode(' and ', PermissionInstaller::PERMISSIONS).' are granted');
+            return CheckResult::ok(implode(' and ', PermissionInstaller::PERMISSIONS).' are granted ('.$driver->name().' driver)');
         }
 
-        return CheckResult::fail(implode('; ', $details).'; run php artisan videocore:permissions (it grants them to the roles holding '.PermissionInstaller::REFERENCE_PERMISSION.')');
+        $fix = $driver->name() === 'none'
+            ? 'define both abilities on the Gate, or set videocore.permissions.driver'
+            : 'run php artisan videocore:permissions (it grants them to the '.$driver->grantees().')';
+
+        return CheckResult::fail(implode('; ', $details).' ('.$driver->name().' driver); '.$fix);
     }
 }
