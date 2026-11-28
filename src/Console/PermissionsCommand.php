@@ -22,7 +22,7 @@ final class PermissionsCommand extends Command
     public function handle(PermissionInstaller $installer): int
     {
         $driver = $installer->driver();
-        $result = $driver->install();
+        $result = $installer->install();
 
         if ($result['created'] === [] && $result['granted'] === 0) {
             $this->info(__('videocore::permissions.nothing', ['permissions' => implode(', ', PermissionInstaller::PERMISSIONS), 'grantees' => $driver->grantees()]));

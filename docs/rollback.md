@@ -71,15 +71,20 @@ does not have. The package is removed once, here, in this order: migrations back
    every migration recorded in the `migrations` table, newest first, and looks each one up under `--path`.
    The six package migrations are run down and their rows are removed. Every other (host) migration prints
    "Migration not found" and is skipped: it is neither run down nor removed, so those lines are expected, not an
-   error. The run drops `videocore_videos`, `videocore_sync_state` and `videocore_webhook_events` and deletes the
-   permissions `videocore_access` and `videocore_manage` with their role links. **verify on the server** that
+   error. The run drops `videocore_videos`, `videocore_sync_state`, `videocore_webhook_events` and
+   `videocore_install_state`, and removes the permissions `videocore_access` and `videocore_manage` with their role
+   links through the permission driver that installed them (recorded in `videocore_install_state`, whatever
+   `videocore.permissions.driver` says now). With the CoreShop 9 tables only the rows the package created are
+   deleted, and never a soft-deleted one; an install made before the record existed (an upgrade from the path
+   package) has no record, so its two CoreShop 9 rows are left in place with a log warning: delete them by hand.
+   **verify on the server** that
    the path matches the install and that only the six package migrations
    (`2026_11_22_100000_add_videocore_permissions` to
    `2026_11_22_160000_add_claim_columns_to_videocore_webhook_events`) are rolled back.
 2. Then `composer remove core45/coreshop-videocore` and, in the host, delete the path repository entry if
    present.
-3. If the code is already gone, drop `videocore_videos`, `videocore_sync_state` and `videocore_webhook_events`
-   by hand, delete the two permissions from `permissions` (and their rows in `permission_role`), and delete the
+3. If the code is already gone, drop `videocore_videos`, `videocore_sync_state`, `videocore_webhook_events` and
+   `videocore_install_state` by hand, delete the two permissions from `permissions` (and their rows in `permission_role`), and delete the
    six package rows from `migrations` (the names of the six files in
    `database/migrations` of the package, all starting with `2026_11_22_1`).
 

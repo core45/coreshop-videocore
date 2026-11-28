@@ -52,7 +52,7 @@ final readonly class PermissionsCheck implements Check
 
         $fix = $driver->name() === 'none'
             ? 'define both abilities on the Gate, or set videocore.permissions.driver'
-            : 'run php artisan videocore:permissions (it grants them to the '.$driver->grantees().')';
+            : 'run php artisan videocore:permissions (grantees: '.$driver->grantees().')';
 
         return CheckResult::fail(implode('; ', $details).' ('.$driver->name().' driver); '.$fix);
     }

@@ -42,7 +42,8 @@ it('tags the doctor checks in their documented order', function (): void {
     expect($order)->toBe([
         'ConfigurationCheck', 'HttpsUrlCheck', 'ServerReachableCheck', 'KeyAcceptedCheck',
         'KeyAbilitiesCheck', 'ClockSkewCheck', 'OriginsCheck', 'EmbedSecretCheck', 'SigningOriginCheck', 'UnsignedProtectedVideosCheck', 'SyncFreshnessCheck',
-        'AdminDriverCheck', 'PermissionsCheck', 'DripReleaseCheck', 'ShieldPermissionsCheck', 'WebhooksCheck',
+        'LessonAccessCheck', 'AdminDriverCheck', 'PermissionsCheck', 'DripReleaseCheck', 'ShieldPermissionsCheck', 'SpatieTeamsCheck',
+        'CoreShop9ProfileCheck', 'WebhooksCheck',
     ]);
 });
 

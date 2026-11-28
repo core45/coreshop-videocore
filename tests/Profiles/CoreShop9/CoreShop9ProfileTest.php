@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Core45\VideoCore\Doctor\Checks\CoreShop9ProfileCheck;
+use Core45\VideoCore\Doctor\CheckStatus;
+use Core45\VideoCore\Doctor\DoctorContext;
 use Core45\VideoCore\Library\UsedInScanner;
 use Core45\VideoCore\Permissions\CoreShop9Driver;
 use Core45\VideoCore\Permissions\PermissionDrivers;
@@ -22,6 +25,10 @@ it('wraps the routes in the localized group with web first and the staff middlew
 it('uses the CoreShop 9 permission driver', function (): void {
     expect(resolve(PermissionDrivers::class)->resolve())->toBeInstanceOf(CoreShop9Driver::class)
         ->and(CoreShop9Driver::reference())->toBe('setting_access');
+});
+
+it('passes the CoreShop 9 profile doctor check', function (): void {
+    expect(resolve(CoreShop9ProfileCheck::class)->run(resolve(DoctorContext::class))->status)->toBe(CheckStatus::Ok);
 });
 
 it('answers 404 to a customer without the customer panel ability', function (): void {

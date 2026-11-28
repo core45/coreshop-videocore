@@ -25,7 +25,8 @@ interface PermissionDriver
     public function install(): array;
 
     /**
-     * Removes the two package permissions and their grants, and nothing else.
+     * Removes the two package permissions and their grants, and nothing else. Called with the driver that
+     * installed them ({@see PermissionInstallRecord}), not necessarily the one configured now.
      */
     public function uninstall(): void;
 

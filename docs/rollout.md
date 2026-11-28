@@ -59,7 +59,8 @@ not protection. So setting `VIDEOCORE_URL` for the first time, or changing it, m
    repository is already in `composer.json`, see `README.md`). The provider is auto-discovered.
 2. Take a database backup. **verify on the server**: the backup exists.
 3. `php artisan migrate`. It runs the six package migrations, which create the tables `videocore_videos`,
-   `videocore_sync_state` and `videocore_webhook_events` (two of the six add columns to the last two) and the
+   `videocore_sync_state` and `videocore_webhook_events` (two of the six add columns to the last two), the small
+   `videocore_install_state` table (which permission driver installed what, read on rollback) and the
    permissions `videocore_access` and `videocore_manage` (granted to every role that holds `setting_access`).
    A shop that is seeded after migrating (`php artisan db:seed`: the host's `PermissionsTableSeeder` and
    `PermissionRoleTableSeeder` empty and refill the permission tables) loses both permissions: run

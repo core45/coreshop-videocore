@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Core45\VideoCore\Permissions;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Log;
 use InvalidArgumentException;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -12,9 +13,14 @@ use Spatie\Permission\PermissionRegistrar;
 
 /**
  * spatie/laravel-permission (v6 and v8). The permissions are created for `videocore.permissions.spatie.guard`
- * (default `web`) and granted to the roles named in `videocore.permissions.spatie.roles` (default
- * `super_admin`, `admin`; a role that does not exist is skipped). The permission cache is cleared after
- * every change. Uses the models configured in `permission.models`.
+ * (default `web`) and granted to the roles named in `videocore.permissions.spatie.roles` (a role that does
+ * not exist is skipped; an empty list grants nothing, and the shop assigns both permissions itself, for
+ * example through Filament Shield). The permission cache is cleared after every change. Uses the models
+ * configured in `permission.models`.
+ *
+ * Teams (`permission.teams` true): only global roles (team column null) are granted. A role name is not
+ * unique across teams, so granting by name would hand the admin permissions to a same-named role of every
+ * team; a configured role that exists only inside teams is skipped, logged, and reported by videocore:doctor.
  *
  * Filament Shield: list both names in `filament-shield.custom_permissions` (videocore:doctor checks it), or a
  * role save in Shield's editor drops them.
@@ -41,7 +47,13 @@ final class SpatieDriver implements PermissionDriver
             }
 
             foreach (self::roleNames() as $roleName) {
-                $role = $this->roleClass()::query()->where('name', $roleName)->where('guard_name', $guard)->first();
+                $query = $this->roleClass()::query()->where('name', $roleName)->where('guard_name', $guard);
+
+                if (self::usesTeams()) {
+                    $query->whereNull(self::teamColumn());
+                }
+
+                $role = $query->first();
 
                 if ($role instanceof Role && ! $role->permissions()->whereKey($permission->getKey())->exists()) {
                     $role->givePermissionTo($permission);
@@ -51,6 +63,12 @@ final class SpatieDriver implements PermissionDriver
         }
 
         $this->forgetCache();
+
+        $teamOnly = $this->teamOnlyRoleNames();
+
+        if ($teamOnly !== []) {
+            Log::warning('VideoCore: spatie teams are on, so the admin permissions were granted only to global roles; these configured roles exist only inside teams and got nothing: '.implode(', ', $teamOnly).'.');
+        }
 
         return ['created' => $created, 'granted' => $granted];
     }
@@ -92,7 +110,50 @@ final class SpatieDriver implements PermissionDriver
 
     public function grantees(): string
     {
-        return 'roles '.implode(', ', self::roleNames()).' (guard '.self::guard().')';
+        $roles = self::roleNames();
+
+        if ($roles === []) {
+            return 'no role (videocore.permissions.spatie.roles is empty: list the roles there, or assign both permissions through Filament Shield)';
+        }
+
+        return (self::usesTeams() ? 'global roles ' : 'roles ').implode(', ', $roles).' (guard '.self::guard().')';
+    }
+
+    /**
+     * With teams on: the configured role names that exist for the guard only inside a team (team column not
+     * null) and so are never granted. Empty without teams.
+     *
+     * @return list<string>
+     */
+    public function teamOnlyRoleNames(): array
+    {
+        if (! self::usesTeams()) {
+            return [];
+        }
+
+        $names = [];
+
+        foreach (self::roleNames() as $roleName) {
+            $roles = $this->roleClass()::query()->where('name', $roleName)->where('guard_name', self::guard());
+
+            if ((clone $roles)->exists() && ! $roles->whereNull(self::teamColumn())->exists()) {
+                $names[] = $roleName;
+            }
+        }
+
+        return $names;
+    }
+
+    public static function usesTeams(): bool
+    {
+        return config('permission.teams') === true;
+    }
+
+    private static function teamColumn(): string
+    {
+        $column = config('permission.column_names.team_foreign_key', 'team_id');
+
+        return is_string($column) && $column !== '' ? $column : 'team_id';
     }
 
     private function findPermission(string $name): ?Permission

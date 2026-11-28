@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 use Core45\VideoCore\Permissions\CoreShop9Driver;
 use Core45\VideoCore\Permissions\PermissionDrivers;
+use Core45\VideoCore\Permissions\PermissionInstallRecord;
 use Core45\VideoCore\Support\InstalledPackages;
 use Core45\VideoCore\Support\PermissionInstaller;
 use Core45\VideoCore\Tests\Fixtures\FakeInstalledPackages;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 function coreShop9Tables(): void
@@ -95,6 +97,72 @@ it('runs through the package migration and rolls back only its own two permissio
 
     expect(DB::table('permissions')->pluck('title')->all())->toBe(['setting_access'])
         ->and(grantedTitles($admin))->toBe(['setting_access']);
+});
+
+function coreShop9PermissionMigration(): object
+{
+    return require __DIR__.'/../../../database/migrations/2026_11_22_100000_add_videocore_permissions.php';
+}
+
+it('rolls back only the rows it created, never one the shop created itself', function (): void {
+    $admin = roleHolding('Admin', 'setting_access');
+    $shopOwn = DB::table('permissions')->insertGetId(['title' => 'videocore_access']);
+    DB::table('permission_role')->insert(['role_id' => $admin, 'permission_id' => $shopOwn]);
+
+    $result = (new PermissionInstaller)->install();
+    coreShop9PermissionMigration()->down();
+
+    expect($result['created'])->toBe(['videocore_manage'])
+        ->and(DB::table('permissions')->orderBy('title')->pluck('title')->all())->toBe(['setting_access', 'videocore_access'])
+        ->and(grantedTitles($admin))->toBe(['setting_access', 'videocore_access']);
+});
+
+it('rolls back without touching a soft-deleted row', function (): void {
+    $admin = roleHolding('Admin', 'setting_access');
+    (new PermissionInstaller)->install();
+    DB::table('permissions')->where('title', 'videocore_manage')->update(['deleted_at' => now()]);
+
+    coreShop9PermissionMigration()->down();
+
+    expect(DB::table('permissions')->orderBy('title')->pluck('title')->all())->toBe(['setting_access', 'videocore_manage'])
+        ->and(DB::table('permissions')->where('title', 'videocore_manage')->whereNotNull('deleted_at')->exists())->toBeTrue()
+        ->and(grantedTitles($admin))->toBe(['setting_access', 'videocore_manage']);
+});
+
+it('records the installing driver and rolls back through it after the config changed', function (): void {
+    $admin = roleHolding('Admin', 'setting_access');
+    (new PermissionInstaller)->install();
+
+    expect(PermissionInstallRecord::driver())->toBe('coreshop9')
+        ->and(PermissionInstallRecord::createdIds('coreshop9'))->toHaveCount(2);
+
+    config(['videocore.permissions.driver' => 'none']);
+    coreShop9PermissionMigration()->down();
+
+    expect(DB::table('permissions')->pluck('title')->all())->toBe(['setting_access'])
+        ->and(grantedTitles($admin))->toBe(['setting_access'])
+        ->and(Schema::hasTable(PermissionInstallRecord::TABLE))->toBeFalse();
+});
+
+it('records the permissions created by videocore:permissions too', function (): void {
+    roleHolding('Admin', 'setting_access');
+
+    $this->artisan('videocore:permissions')->assertExitCode(0);
+
+    expect(PermissionInstallRecord::driver())->toBe('coreshop9')
+        ->and(PermissionInstallRecord::createdIds('coreshop9'))->toBe(DB::table('permissions')->whereIn('title', ['videocore_access', 'videocore_manage'])->orderBy('id')->pluck('id')->map(intval(...))->all());
+});
+
+it('deletes nothing and logs it when there is no install record', function (): void {
+    Log::spy();
+    roleHolding('Admin', 'setting_access');
+    (new PermissionInstaller)->install();
+    PermissionInstallRecord::forget();
+
+    (new PermissionInstaller)->uninstall();
+
+    expect(DB::table('permissions')->whereIn('title', ['videocore_access', 'videocore_manage'])->count())->toBe(2);
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message): bool => str_contains($message, 'no install record'))->once();
 });
 
 it('reports missing and unheld permissions', function (): void {

@@ -31,6 +31,19 @@ final readonly class PermissionDrivers
         };
     }
 
+    /**
+     * The built-in driver with this name, or null for an unknown name (or `spatie` without the package).
+     */
+    public function named(string $name): ?PermissionDriver
+    {
+        return match ($name) {
+            'coreshop9' => new CoreShop9Driver,
+            'spatie' => $this->packages->hasSpatiePermission() ? new SpatieDriver : null,
+            'none' => new NullDriver,
+            default => null,
+        };
+    }
+
     private function detect(): PermissionDriver
     {
         if ($this->packages->hasSpatiePermission()) {

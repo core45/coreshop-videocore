@@ -10,6 +10,9 @@ use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function (): void {
+    // Explicit, so these tests do not depend on the shipped default of the roles list.
+    config(['videocore.permissions.spatie.roles' => ['super_admin', 'admin']]);
+
     // The package migration already installed both permissions (no role existed yet); start from none.
     (new PermissionInstaller)->uninstall();
 
@@ -61,6 +64,17 @@ it('rolls back only its own two permissions', function (): void {
     expect(Permission::query()->pluck('name')->all())->toBe(['order_access'])
         ->and(Role::findByName('admin', 'web')->fresh()?->permissions->pluck('name')->all())->toBe(['order_access'])
         ->and(Role::query()->count())->toBe(3);
+});
+
+it('grants nothing with an empty roles list and says how to grant instead', function (): void {
+    config(['videocore.permissions.spatie.roles' => []]);
+
+    $result = (new PermissionInstaller)->install();
+
+    expect($result)->toBe(['created' => ['videocore_access', 'videocore_manage'], 'granted' => 0])
+        ->and(Role::query()->get()->every(fn (Role $role): bool => $role->permissions()->count() === 0))->toBeTrue()
+        ->and(resolve(PermissionDrivers::class)->resolve()->grantees())->toContain('videocore.permissions.spatie.roles is empty')
+        ->toContain('Filament Shield');
 });
 
 it('reports permissions that exist but no role holds', function (): void {
