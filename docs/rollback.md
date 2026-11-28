@@ -64,7 +64,7 @@ does not have. The package is removed once, here, in this order: migrations back
 1. Run the package migrations back **before** removing the code, so the `down()` methods exist. Always pass
    `--path`: without it `migrate:reset` rolls back every migration of the shop. First look at what would run:
    `php artisan migrate:reset --path=vendor/core45/coreshop-videocore/database/migrations --pretend` (use
-   `packages/coreshop-videocore/database/migrations` for a path-repository install). Then run it without
+   the package's `database/migrations` directory for a path-repository install). Then run it without
    `--pretend`. On a production environment it asks for confirmation; add `--force` to skip the question.
 
    What you will see (read from `Illuminate\Database\Migrations\Migrator`, not run on a server): `reset` takes

@@ -5,6 +5,33 @@ All notable changes to `core45/coreshop-videocore` are documented here. The form
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-28
+
+First tagged release. VideoCore integration for CoreShop shops: manage videos hosted on a VideoCore platform
+from the shop admin (Blade or Filament 5 driver).
+
+### Added
+
+- API v1 client with a contract-faithful fake (`FakeVideoCoreApi`), the connection page and `videocore:doctor`.
+- Video library with poster, state, "used in" and broken-reference warnings; the video page (details, player
+  options, allowed websites, protection, embed code, danger zone); the upload button and modal.
+- Background sync of the local mirror (incremental, daily full, polling) and optional signed webhooks.
+- Analytics dashboards and the per-video summary.
+- Library picker and attachment validation for webinars, parts, elements, products and posts; `videocore:adopt`
+  to report and fix content that already holds video URLs.
+- Lesson and public player with two protection levels and the customer sign endpoint (local or server-side
+  signing).
+- Permission drivers (CoreShop 9 tables, spatie/laravel-permission, none), a content catalogue and a lesson
+  access rule that are configuration, not code.
+- Translations: de, en, es, fr, it, pl.
+
+### Changed
+
+- `composer.json` requires `laravel/framework` `^13.0` (the package uses Console, Auth, Queue, Validation, Bus and
+  Foundation classes, not only the five `illuminate/*` components it listed before).
+- `docs/configuration.md` is the complete reference for every key of `config/videocore.php` and every environment
+  variable; `docs/architecture.md` is a layout reference.
+
 ### Upgrading from the path package
 
 - **CoreShop 9 shops: copy the CoreShop 9 profile from `docs/configuration.md`** into the published
@@ -29,6 +56,10 @@ All notable changes to `core45/coreshop-videocore` are documented here. The form
 
 ### Security
 
+- The connection page's open redirect is hardened.
+- A video URL VideoCore refuses is no longer saved.
+- Text coming from the API is escaped in admin notifications.
+- The analytics chart no longer polls.
 - Lesson access: defaults of every `lesson_access` key in code, fail closed on a missing denied column, a
   validated lesson catalogue (exact element -> part -> webinar chain, distinct lesson models), and the access
   rule runs before the player reads the stored URL.

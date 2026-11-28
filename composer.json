@@ -17,11 +17,7 @@
     ],
     "require": {
         "php": "^8.4",
-        "illuminate/contracts": "^13.0",
-        "illuminate/database": "^13.0",
-        "illuminate/http": "^13.0",
-        "illuminate/routing": "^13.0",
-        "illuminate/support": "^13.0",
+        "laravel/framework": "^13.0",
         "league/uri": "^7.10",
         "psr/clock": "^1.0"
     },
@@ -44,24 +40,24 @@
         }
     },
     "require-dev": {
-        "astrotomic/laravel-translatable": "^11.0",
+        "astrotomic/laravel-translatable": "^11.17",
         "filament/filament": "^5.0",
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.0",
         "livewire/livewire": "^4.0",
-        "mcamara/laravel-localization": "^2.0",
+        "mcamara/laravel-localization": "^2.4",
         "orchestra/testbench": "^11.0",
         "pestphp/pest": "^4.0",
         "pestphp/pest-plugin-laravel": "^4.0",
-        "spatie/laravel-permission": "^6.0 || ^8.0",
+        "spatie/laravel-permission": "^6.25 || ^8.0",
         "yajra/laravel-datatables-oracle": "^13.0"
     },
     "suggest": {
         "filament/filament": "^5 - for the Filament admin driver (videocore.admin.driver = filament)",
         "yajra/laravel-datatables-oracle": "^13 - required by the Blade admin driver (library table)",
-        "spatie/laravel-permission": "^6 || ^8 - for the spatie permission driver",
-        "mcamara/laravel-localization": "^2 - localized package routes (videocore.localization) and lesson video locales",
-        "astrotomic/laravel-translatable": "^11 - translatable content models (lesson video lookup, videocore:adopt --fix)"
+        "spatie/laravel-permission": "^6.25 || ^8.0 - for the spatie permission driver",
+        "mcamara/laravel-localization": "^2.4 - localized package routes (videocore.localization) and lesson video locales",
+        "astrotomic/laravel-translatable": "^11.17 - translatable content models (lesson video lookup, videocore:adopt --fix)"
     },
     "autoload-dev": {
         "psr-4": {

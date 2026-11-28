@@ -1,85 +1,94 @@
-# Package architecture (read this before you add anything)
+# Package architecture
 
-This is the only file an area builder needs besides the API contract (`docs/api/v1.md` in the
-VideoCore repository) and `client.md` / `host-integration-map.md` in this directory. The package is
-laid out so that the areas (sync, library and video pages, upload modal, analytics, customer player)
-can be built at the same time without editing the same file. **If you think you must edit a file
-that is not in the "yours" column below, stop and report it.**
+A layout reference for `core45/coreshop-videocore`: where each kind of file lives, which mechanisms discover
+files, and how the areas connect. The API client is described in `client.md`, the places a shop touches the
+package in `host-integration-map.md`, and every setting in `configuration.md`.
 
 ## Directory layout
 
 ```
-packages/coreshop-videocore/
-  composer.json              requires league/uri ^7.10 and psr/clock ^1.0 besides illuminate/*
-  config/videocore.php
-  database/migrations/       one file per table, dated; the next free name is after 2026_11_22_160000
-  docs/                      one file per area, see "Documentation" below (reviews/ holds review notes)
-  resources/
-    lang/{en,pl}/            one file per area: adopt, analytics, attachment, common, connection, library, permissions, picker, player, sync, uploads, videos
-    views/admin/             layout.blade.php, connection.blade.php, partials/, then one folder per area
-  routes/
-    admin.php                the admin group (do not edit)
-    admin/                   analytics.php, connection.php, library.php, picker.php, sync.php, uploads.php, videos.php   <- one file per area
-    customer.php             the customer group (do not edit)
-    customer/                player.php                                                 <- one file per area
-    webhooks.php             the webhook receiver route (outside the admin and customer groups)
-  src/
-    Adopt/                   videocore:adopt analysis, report and fixers
-    Analytics/               analytics queries, endpoints, per-video summary
-    Api/                     Transport, VideoCoreClient, VideoCoreAnalyticsClient, Reason          (client; do not touch)
-    Attachment/              VideoAttachment, AttachmentContext, AttachmentBatch, AttachmentResult
-    Contracts/               VideoCoreApi, VideoCoreAnalyticsApi, ScheduledTask, ModelListener
-    Console/                 *Command.php: artisan commands, discovered (Console/Webhooks/ for webhook helpers)
-    Data/                    immutable API results (Video, Tombstone, Account, ...)
-    Database/Factories/      model factories
-    Doctor/ Doctor/Checks/   videocore:doctor, one class per check, discovered
-    Embed/                   signer, origin helper, URL parser (see below)
-    Enums/ Exceptions/
-    Http/Controllers/Admin/  admin controllers; Http/Controllers/Customer/ and Http/Controllers/Webhooks/ for the others
-    Library/                 library list, "used in" scanner, current account
-    Listeners/               ModelListener implementations (ForgetUsedInOnContentChange)
-    Mirror/                  VideoMirror, ApplyOutcome
-    Models/ Models/Casts/    Eloquent models
-    Picker/                  picker search
-    Player/                  lesson and public player view, sign throttle, player script
-    Rules/                   AttachableVideo validation rule
-    Schedule/                *.php: scheduled tasks, discovered
-    Support/                 small helpers (Uuid, ByteFormatter, VideoPager, EmbedRuleEnsurer, ...)
-    Sync/                    synchroniser, runs, state store
-    Testing/                 FakeVideoCoreApi, FakeVideoCoreAnalyticsApi
-    Uploads/                 upload throttles, widget origin, upload script
-    Videos/                  video page workspace, snapshots, "used in" references
-    Webhooks/                receiver, signature verifier, envelope, event store, refresh
-    VideoCoreServiceProvider.php   (do not edit)
-tests/Feature/VideoCore/     the package tests live in the host
+composer.json
+config/videocore.php
+database/migrations/       one dated file per table or permission change
+docs/                      one file per area, see "Documentation" below
+resources/
+  lang/{de,en,es,fr,it,pl}/  one file per area: adopt, analytics, attachment, common, connection, filament,
+                             library, permissions, picker, player, sync, uploads, videos
+  views/admin/             Blade admin: layout, connection, partials/, then one folder per area
+  views/components/        picker.blade.php, player.blade.php (anonymous components)
+  views/filament/          Filament pages and partials
+  views/picker/, views/player/   scripts and modal shared by the components
+routes/
+  admin.php                the Blade admin group
+  admin/                   analytics.php, connection.php, library.php, sync.php, videos.php
+  endpoints.php            the endpoints group both admin drivers use
+  endpoints/               picker.php, poster.php, uploads.php
+  customer.php             the customer group
+  customer/                player.php
+  webhooks.php             the webhook receiver route
+src/
+  Admin/                   admin driver resolution
+  Adopt/                   videocore:adopt analysis, report and fixers
+  Analytics/               analytics queries, endpoints, per-video summary
+  Api/                     Transport, VideoCoreClient, VideoCoreAnalyticsClient, Reason
+  Attachment/              VideoAttachment, AttachmentContext, AttachmentBatch, AttachmentResult
+  Console/                 *Command.php artisan commands (Console/Webhooks/ holds webhook helpers)
+  Contracts/               VideoCoreApi, VideoCoreAnalyticsApi, LessonAccess, ContentEditUrl, ScheduledTask, ModelListener
+  Data/                    immutable API results (Video, Tombstone, Account, ...; Data/Analytics/)
+  Database/Factories/      model factories
+  Doctor/, Doctor/Checks/  videocore:doctor, one class per check
+  Embed/                   signer, origin helper, URL parser
+  Enums/, Exceptions/
+  Filament/                the Filament plugin, pages, widgets and the video field
+  Host/                    content catalogue, lesson access rule, edit-URL resolvers
+  Http/Controllers/        Admin/, Customer/ and Webhooks/ controllers
+  Library/                 library list, "used in" scanner, current account, poster redirect
+  Listeners/               ModelListener implementations
+  Mirror/                  VideoMirror, ApplyOutcome
+  Models/, Models/Casts/   Eloquent models
+  Permissions/             permission drivers and the install record
+  Picker/                  picker search
+  Player/                  lesson and public player view, sign throttles, player script
+  Rules/                   AttachableVideo validation rule
+  Schedule/                scheduled tasks
+  Support/                 small helpers (Uuid, ByteFormatter, VideoPager, EmbedRuleEnsurer, RouteGroups, ...)
+  Sync/                    synchroniser, runs, state store
+  Testing/                 FakeVideoCoreApi, FakeVideoCoreAnalyticsApi
+  Uploads/                 upload throttles, widget origin, upload script
+  Videos/                  video page workspace, snapshots, "used in" references
+  Webhooks/                receiver, signature verifier, envelope, event store, refresh
+  VideoCoreServiceProvider.php
+tests/                     Pest suite on Orchestra Testbench (see tests/README.md)
 ```
 
-## Which files each area owns
+## Which area lives where
 
-| Area | Routes | Language files | Views | Code |
-|------|--------|----------------|-------|------|
-| Connection (done) | `routes/admin/connection.php` | `connection.php` | `admin/connection.blade.php` | `Http/Controllers/Admin/ConnectionController`, `Support/Connection*`, `Doctor/*` (the checks are listed under "Discovery") |
-| Library (done, `docs/library.md`) | `routes/admin/library.php` | `library.php` | `admin/library/**` | `Http/Controllers/Admin/Library*`, `Http/Controllers/Admin/PosterController`, `Library/*` |
-| Video page (done, `docs/video-page.md`) | `routes/admin/videos.php` | `videos.php` | `admin/videos/**` | `Http/Controllers/Admin/Video*`, `Videos/*` |
-| Upload modal (done, `docs/uploads.md`) | `routes/admin/uploads.php` | `uploads.php` | `admin/uploads/**` | `Http/Controllers/Admin/Upload*`, `Uploads/*` |
-| Analytics (done, `docs/analytics.md`) | `routes/admin/analytics.php` | `analytics.php` | `admin/analytics/**` | `Http/Controllers/Admin/Analytics*`, `Analytics/*`, `Contracts/VideoCoreAnalyticsApi`, `Api/VideoCoreAnalyticsClient`, `Data/Analytics/*` |
-| Customer player (done, `docs/player.md`) | `routes/customer/player.php` | `player.php` | `components/player.blade.php`, `player/player.cjs` | `Http/Controllers/Customer/SignController`, `Player/*`, `Embed/*` (signer, origin, URL parser; `docs/server-side-signing.md`), `Doctor/Checks/SigningOriginCheck`, `Doctor/Checks/UnsignedProtectedVideosCheck` |
-| Attachment and picker (done, `docs/attachment.md`) | `routes/admin/picker.php` | `attachment.php`, `picker.php` | `components/picker.blade.php`, `picker/*` | `Attachment/*`, `Rules/AttachableVideo`, `Picker/*`, `Http/Controllers/Admin/PickerSearchController` |
-| Adopt (done, `docs/rollout.md`, `docs/rollback.md`) | | `adopt.php` | | `Adopt/*`, `Console/AdoptCommand` |
-| Sync (done, `docs/sync.md`) | `routes/admin/sync.php` | `sync.php` | `admin/sync/**` | `Sync/*`, `Console/*SyncCommand.php`, `Schedule/*`, `Doctor/Checks/SyncFreshnessCheck` |
-| Webhooks (done, `docs/webhooks.md`, `docs/webhook-commands.md`) | `routes/webhooks.php` | | | `Webhooks/*`, `Http/Controllers/Webhooks/WebhookController`, `Console/Webhooks*Command`, `Console/Webhooks/*`, `Schedule/PruneWebhookEventsTask`, `Doctor/Checks/WebhooksCheck` |
-| API client (shared, `docs/client.md`) | | | | `Api/*`, `Contracts/VideoCoreApi`, `Data/*`, `Enums/*`, `Exceptions/*`, `Mirror/*`, `Models/*`, `Support/Uuid`, `Testing/FakeVideoCoreApi`, `Testing/FakeVideoCoreAnalyticsApi` (analytics) |
-| Integration (shared, `docs/host-integration-map.md`) | | `common.php` | `admin/layout`, `admin/partials/*` | `VideoCoreServiceProvider`, `Listeners/*`, `Contracts/ModelListener`, `config/videocore.php` |
+| Area | Routes | Language file | Views | Code |
+|------|--------|---------------|-------|------|
+| Connection | `routes/admin/connection.php` | `connection.php` | `admin/connection.blade.php` | `Http/Controllers/Admin/ConnectionController`, `Support/Connection*`, `Doctor/*` |
+| Library (`library.md`) | `routes/admin/library.php`, `routes/endpoints/poster.php` | `library.php` | `admin/library/**` | `Http/Controllers/Admin/Library*`, `PosterController`, `Library/*` |
+| Video page (`video-page.md`) | `routes/admin/videos.php` | `videos.php` | `admin/videos/**` | `Http/Controllers/Admin/Video*`, `Videos/*` |
+| Upload modal (`uploads.md`) | `routes/endpoints/uploads.php` | `uploads.php` | `admin/uploads/**` | `Http/Controllers/Admin/Upload*`, `Uploads/*` |
+| Analytics (`analytics.md`) | `routes/admin/analytics.php` | `analytics.php` | `admin/analytics/**` | `Http/Controllers/Admin/Analytics*`, `Analytics/*`, `Api/VideoCoreAnalyticsClient`, `Data/Analytics/*` |
+| Customer player (`player.md`) | `routes/customer/player.php` | `player.php` | `components/player.blade.php`, `player/*` | `Http/Controllers/Customer/SignController`, `Player/*`, `Embed/*`, `Host/*` |
+| Attachment and picker (`attachment.md`) | `routes/endpoints/picker.php` | `attachment.php`, `picker.php` | `components/picker.blade.php`, `picker/*` | `Attachment/*`, `Rules/AttachableVideo`, `Picker/*` |
+| Adopt (`rollout.md`, `rollback.md`) | | `adopt.php` | | `Adopt/*`, `Console/AdoptCommand` |
+| Sync (`sync.md`) | `routes/admin/sync.php` | `sync.php` | `admin/sync/**` | `Sync/*`, `Console/*SyncCommand`, `Schedule/*` |
+| Webhooks (`webhooks.md`, `webhook-commands.md`) | `routes/webhooks.php` | | | `Webhooks/*`, `Http/Controllers/Webhooks/*`, `Console/Webhooks*` |
+| Filament (`filament.md`) | | `filament.php` | `filament/**` | `Filament/*` |
+| API client (`client.md`) | | | | `Api/*`, `Contracts/VideoCoreApi`, `Data/*`, `Mirror/*`, `Models/*`, `Testing/*` |
 
 ## Documentation
 
-Files under `docs/` (reviews excluded):
+Files under `docs/`:
 
 - `analytics.md`: the analytics overview, per-video summary and report pages.
 - `architecture.md`: this file.
 - `attachment.md`: attaching a video to shop content, the picker and the attachment validation rule.
 - `client.md`: the VideoCore API client, its errors and the fake.
-- `host-integration-map.md`: every place the package touches the first host shop (CoreShop 9, custom Blade admin).
+- `configuration.md`: every configuration key and environment variable, and the CoreShop 9 and Filament profiles.
+- `filament.md`: the Filament plugin, its pages and the video field.
+- `host-integration-map.md`: every place the package touches a CoreShop 9 shop (custom Blade admin).
 - `library.md`: the library list, the "used in" scanner and the poster redirect.
 - `player.md`: the customer player component and the sign endpoint.
 - `rollback.md`: how to take the package out of a shop again.
@@ -101,22 +110,15 @@ Files under `docs/` (reviews excluded):
 - The analytics controllers and `VideoSummaryLoader` resolve `VideoCoreAnalyticsApi` from the container (bound by default to the real client, replaced by the fake in tests).
 - The picker search is `videocore.api.picker.search`; the customer sign endpoint is `customer.videocore.sign` (`POST customer/videocore/sign`).
 - Host forms use `<x-videocore::picker>`; host views use `<x-videocore::player>` (anonymous components, the `videocore` view namespace).
-- `tests/Feature/VideoCore/Integration/AreaSeamsTest.php` guards all of the above.
+- An area-seams test guards all of the above.
 
 ## Config keys
 
-`url`, `api_key`, `embed_secret`, `origins`, `timeout`, `connect_timeout`, `retry.max_wait_seconds`,
-`cache.account_seconds`, `cache.analytics_seconds`, `sync.interval_minutes`, `sync.overlap_seconds` (300),
-`sync.full_at` (03:17), `sync.full_confirm_limit` (200), `sync.poll_limit` (50), `sync.max_pages` (1000), `sync.web_budget_seconds` (20),
-`sync.max_seconds` (1500), `library.used_in_cache_seconds` (60), `library.poster_per_minute` (120), `library.poster_hosts` (empty),
-`uploads.completed_per_minute` (20), `sign.mode` (`auto`), `sign.bind_ip` (false), `sign.per_minute` (60), `sign.server_per_minute` (100),
-`webhooks.enabled` (false), `webhooks.secret`, `webhooks.previous_secret`, `webhooks.path` (`videocore/webhook`),
-`webhooks.tolerance_seconds` (300), `webhooks.max_body_bytes` (262144), `webhooks.per_minute` (600), `webhooks.api_timeout` (5),
-`permissions.access`, `permissions.manage`.
-Every `config('videocore.*')` call in `src/` has its key and default in `config/videocore.php`.
+Every key and environment variable is documented in `configuration.md`. Every `config('videocore.*')` call in
+`src/` has its key and default in `config/videocore.php`.
 
 Words used by more than one area (state names, menu entries, entitlement labels, quota labels) are in
-`common.php`. Add to it only when a second area needs the same word; otherwise keep it in your own file.
+`common.php`; add to it only when a second area needs the same word.
 
 ## Naming rules
 
@@ -131,9 +133,8 @@ Words used by more than one area (state names, menu entries, entitlement labels,
   adds `customer` and `customer.`; in `routes/customer/player.php` write
   `Route::post('videocore/sign', ...)->name('videocore.sign')`. That is the only customer route today
   (`customer.videocore.sign`); a new one follows the same shape.
-- Translation keys: `videocore::<area>.<key>`, for example `__('videocore::library.title')`. Never
-  `videocore::videocore.*` (that file is gone). Every key goes into both `en` and `pl`; never hard-code
-  a locale list. A test (`PackageStructureTest`) fails when `pl` and `en` differ.
+- Translation keys: `videocore::<area>.<key>`, for example `__('videocore::library.title')`. Every key goes into every locale directory under
+  `resources/lang`; never hard-code a locale list. A test fails when the locale files differ.
 - Views: namespace `videocore::`, for example `videocore::admin.library.index`.
 - Permissions: `videocore_access` (see pages), `videocore_manage` (change things); check them in the
   controller with `Gate::denies(...)` like `ConnectionController`.
@@ -149,18 +150,17 @@ Words used by more than one area (state names, menu entries, entitlement labels,
 | Doctor checks | `src/Doctor/Checks/*.php` | class implements `Doctor\Check`; tagged `videocore.doctor.checks`; order by `#[CheckOrder(n)]` (taken: 10 Configuration, 20 HttpsUrl, 30 ServerReachable, 40 KeyAccepted, 50 KeyAbilities, 60 ClockSkew, 70 Origins, 80 EmbedSecret, 85 SigningOrigin, 86 UnsignedProtectedVideos, 90 SyncFreshness, 93 LessonAccess, 94 AdminDriver, 95 Permissions, 96 DripRelease, 97 ShieldPermissions, 98 SpatieTeams, 99 CoreShop9Profile, 100 Webhooks; no attribute means 1000, after them), then class name |
 | Scheduled tasks | `src/Schedule/*.php` | class implements `Contracts\ScheduledTask` (`schedule(Schedule $schedule): void`); tagged `videocore.schedule`; called when the host's `Schedule` is first resolved (`callAfterResolving`) |
 | Model listeners | `src/Listeners/*.php` | class implements `Contracts\ModelListener` (`models()` lists host model classes, `handle(Model)`); attached in `boot()` to `eloquent.saved: <class>` and `eloquent.deleted: <class>`; classes missing in the host are skipped (`class_exists`). Example: `ForgetUsedInOnContentChange` drops the used-in cache. |
-| Admin routes | `routes/admin/*.php` | loaded inside the admin group, alphabetical |
+| Admin routes | `routes/admin/*.php` | loaded inside the admin group, alphabetical (Blade admin driver only) |
+| Endpoint routes | `routes/endpoints/*.php` | loaded inside the endpoints group, alphabetical (Blade and Filament drivers) |
 | Customer routes | `routes/customer/*.php` | loaded inside the customer group, alphabetical |
 
 Only instantiable classes are picked up; interfaces and abstract classes in those directories are
 skipped. The scan is one directory deep. A host or a test may still tag its own service in
 `videocore.doctor.checks` or `videocore.schedule`; it runs after the discovered ones.
 
-Route files are loaded with `require` on every boot, so nothing depends on route caching (the host
-forbids `route:cache`). They are registered in `boot()`, before the host's catch-all
-`Route::any('{link}')`. The admin and customer groups copy the host's `admin.` and `customer.` groups in
-`routes/web.php` exactly (web group, localized wrapper, prefix, name prefix, middleware); a test compares
-the middleware stacks with the host's own routes.
+Route files are loaded with `require` on every boot, so nothing depends on route caching. They are registered in
+`boot()`, before a host catch-all `Route::any('{link}')`. The admin, endpoints and customer groups take their
+prefix, name prefix and middleware from `videocore.admin.*` and `videocore.player.*`.
 
 ## Views for admin pages
 
@@ -184,9 +184,8 @@ the middleware stacks with the host's own routes.
 
 ## The sidebar
 
-The host sidebar (`resources/views/admin/partials/sidebar.blade.php`) has a "Videos" dropdown with
-Library, Analytics and Connection. Each entry needs `videocore_access`; Library and Analytics appear
-only when `admin.videocore.library.index` / `admin.videocore.analytics.index` exist.
+The host sidebar has a "Videos" dropdown with Library, Analytics and Connection. Each entry needs `videocore_access`;
+Library and Analytics appear only when `admin.videocore.library.index` / `admin.videocore.analytics.index` exist.
 
 ## The API client
 
@@ -224,23 +223,17 @@ null rules), `has_poster`, `require_signed_embed`, `embed_enabled`, `failure_rea
 contract's rule list as JSON), `remote_updated_at`, `deleted_at_remote`, `synced_at`. There is no poster
 URL and nothing that could hold a signed URL: fetch a poster with `VideoCoreApi::posterUrl()` when needed.
 `remote_updated_at`, `deleted_at_remote` and `synced_at` are stored as UTC wall-clock time and read as UTC
-(`Models\Casts\UtcTimestamp`), whatever `app.timezone` is (the shop runs in `Europe/Warsaw`).
+(`Models\Casts\UtcTimestamp`), whatever `app.timezone` is.
 
 ## Testing
 
-- Tests live in the host: `tests/Feature/VideoCore/*Test.php`, Pest, `uses(TestCase::class)`
-  (`RefreshDatabase` when the database is touched). Prefix global helper functions with your area name:
-  Pest loads every test file into one process, so two files with a function of the same name break the run.
+- The suite lives in `tests/` (Pest 4 on Orchestra Testbench, in-memory sqlite); run it with `vendor/bin/pest`.
+  Static analysis: `composer stan`; formatting: `composer format`. See `tests/README.md`.
 - `FakeVideoCoreApi` replaces the API: `app()->instance(VideoCoreApi::class, new FakeVideoCoreApi)`.
-- Mirror rows: `VideoCoreVideo::factory()` (`Core45\VideoCore\Database\Factories\VideoCoreVideoFactory`,
-  autoloaded with the package because it is under `src/`). States: `forAccount($id)`, `inState($stateOrCode)`,
-  `tombstone()`, `unpublished()`. For rows built from API data use `VideoMirror::applyItem()` with
-  `Video::fromArray(...)`; fixtures are in `tests/Feature/VideoCore/fixtures/`.
-- The admin routes are registered unprefixed in tests, so pages that need the locale middleware out of the
-  way use `withoutMiddleware([LocaleSessionRedirect::class, LaravelLocalizationRedirectFilter::class])`
-  (see `ConnectionPageTest`). Never let a test reach a real server: `Http::preventStrayRequests()`.
-- Before you finish: `vendor/bin/rector process <paths> --dry-run`, read it, apply, `vendor/bin/pint <paths>`,
-  `vendor/bin/phpstan analyse`, then `php artisan test --compact`.
+- Mirror rows: `VideoCoreVideo::factory()` (`Core45\VideoCore\Database\Factories\VideoCoreVideoFactory`). States:
+  `forAccount($id)`, `inState($stateOrCode)`, `tombstone()`, `unpublished()`. For rows built from API data use
+  `VideoMirror::applyItem()` with `Video::fromArray(...)`.
+- Never let a test reach a real server: `Http::preventStrayRequests()`.
 
 ## Embedding helpers (`src/Embed/`)
 

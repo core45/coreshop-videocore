@@ -28,7 +28,7 @@ customer who owns the lesson. Level 2 needs `VIDEOCORE_EMBED_SECRET`; without it
 
 ## Requirements
 
-- PHP `^8.4` and Laravel 13 (`illuminate/*` `^13.0`).
+- PHP `^8.4` and Laravel 13 (`laravel/framework` `^13.0`).
 - A CoreShop shop schema (webinars, parts, elements, posts, products with Astrotomic translations). Everything
   shop-specific is configuration: the content catalogue, the admin driver (Blade or Filament), the permission
   driver (CoreShop 9 tables, spatie/laravel-permission or none), route prefixes and middleware, and the lesson
@@ -58,22 +58,13 @@ One provider, `Core45\VideoCore\VideoCoreServiceProvider`, is auto-discovered
 
 ## Install on a host
 
-1. Add the path repository and the requirement to the host `composer.json`, next to the owner-mcp entries:
+1. Require the package (auto-discovered by Laravel):
 
-   ```json
-   "require": { "core45/coreshop-videocore": "@dev" },
-   "repositories": [{
-       "name": "videocore",
-       "type": "path",
-       "url": "packages/coreshop-videocore",
-       "options": { "symlink": true }
-   }]
+   ```
+   composer require core45/coreshop-videocore
    ```
 
-   then `composer update core45/coreshop-videocore`.
-
-2. Set the environment keys (`.env.example` lists them, all empty except `VIDEOCORE_WEBHOOKS_ENABLED=false` and
-   `VIDEOCORE_WEBHOOKS_PATH=videocore/webhook`; it also lists the two empty webhook secret keys):
+2. Set the environment keys (every variable is listed in `docs/configuration.md`):
 
    | Key | Meaning |
    |-----|---------|
@@ -82,9 +73,8 @@ One provider, `Core45\VideoCore\VideoCoreServiceProvider`, is auto-discovered
    | `VIDEOCORE_EMBED_SECRET` | Signing secret for protected embeds. Empty means the shop offers protection level 1 only. |
    | `VIDEOCORE_ORIGINS` | Comma separated public origins of the shop. Empty means the origin of `APP_URL`. |
 
-   `config/videocore.php` also holds `timeout` and
-   `connect_timeout` (`VIDEOCORE_TIMEOUT`, `VIDEOCORE_CONNECT_TIMEOUT`, seconds), the cache lifetimes,
-   the `sync` block and the permission names.
+   The other settings (timeouts, cache lifetimes, sync, uploads, signing, webhooks, permissions, admin and
+   player routes) are in `config/videocore.php`; see `docs/configuration.md`.
 
 3. Run `php artisan migrate`. The migration `add_videocore_permissions` creates `videocore_access` (view)
    and `videocore_manage` (change) through the permission driver (`videocore.permissions.driver`): CoreShop 9 grants
@@ -99,43 +89,9 @@ One provider, `Core45\VideoCore\VideoCoreServiceProvider`, is auto-discovered
 
 ## Configuration
 
-`config/videocore.php` (publish with `--tag=videocore-config`). Secrets come from the environment only.
-
-| Key | Env | Meaning |
-|-----|-----|---------|
-| `url` | `VIDEOCORE_URL` | Base URL, for example `https://video.example.com`. The client calls `{url}/api/v1`. HTTPS only. |
-| `api_key` | `VIDEOCORE_API_KEY` | Server-side key (`vcak_...`). Sent only as `Authorization: Bearer`. |
-| `embed_secret` | `VIDEOCORE_EMBED_SECRET` | Signing secret for protected embeds; empty means level 1 only. |
-| `origins` | `VIDEOCORE_ORIGINS` | The shop's canonical origins (`https://host`, no path). |
-| `timeout`, `connect_timeout` | `VIDEOCORE_TIMEOUT`, `VIDEOCORE_CONNECT_TIMEOUT` | Seconds (10 and 3). |
-| `retry.max_wait_seconds` | | A GET is retried after a `429` or `503` only when `Retry-After` is at most this many seconds (2). |
-| `cache.account_seconds` | | Lifetime of the cached `GET /account` (60; 0 disables). |
-| `cache.analytics_seconds` | | Seconds analytics reads are cached (300). |
-| `sync.interval_minutes` | | Minutes between incremental syncs (5). |
-| `sync.overlap_seconds` | | How far each incremental sync re-reads before its watermark (300; never lower). |
-| `sync.full_at` | | Time of day of the daily full sync, 24 hour, app timezone ('03:17'). |
-| `sync.full_confirm_limit` | | Most ids the full sync confirms one by one per run (200). |
-| `sync.poll_limit` | | Most videos one poll of the processing videos refreshes (50). |
-| `sync.web_budget_seconds` | | Seconds a "Sync now" click may spend before the rest goes to the queue (20). |
-| `sync.max_seconds` | | Seconds a scheduled or CLI sync (and `videocore:adopt`'s sync) may spend; then it stops early (`time_budget`, exit code 2) keeping its progress, and resumes next run (1500). The sync lock lives at least 300 s longer. |
-| `sync.max_pages` | | Hard cap on pages in one listing run; more stops the sync as a paging failure (1000). |
-| `library.used_in_cache_seconds` | | Seconds the "used in" scan of the host content is cached (60). |
-| `library.poster_per_minute` | | Poster redirects one admin may request per minute (120). |
-| `library.poster_hosts` | | Host names a poster redirect may point to; an entry starting with a dot matches a suffix; empty means any https host (`[]`). |
-| `sign.mode` | `VIDEOCORE_SIGN_MODE` | Who signs lesson embeds: `auto` (locally when `embed_secret` is set, otherwise signing is off), `local` or `server` (default `auto`; `docs/server-side-signing.md`). |
-| `uploads.completed_per_minute` | | "Upload completed" calls one admin may make per minute (20). |
-| `sign.bind_ip` | | Bind a signature to the visitor's address (false; on, it breaks customers whose address changes). |
-| `sign.per_minute` | | Sign requests one customer may make per minute (60). |
-| `sign.server_per_minute` | | Signatures the whole shop may ask VideoCore for per minute, only in `server` mode; over it the sign endpoint answers 429 `throttled` before any API call (100; VideoCore allows 120 signed-embed calls per key). Local signing is not capped. |
-| `webhooks.enabled` | `VIDEOCORE_WEBHOOKS_ENABLED` | Switches the webhook receiver on (false). Without a secret it still answers 404. |
-| `webhooks.secret` | `VIDEOCORE_WEBHOOK_SECRET` | Signing secret of the VideoCore endpoint (`vcwh_...`). |
-| `webhooks.previous_secret` | `VIDEOCORE_WEBHOOK_PREVIOUS_SECRET` | The old secret, accepted too while a rotation is rolled out. |
-| `webhooks.path` | `VIDEOCORE_WEBHOOKS_PATH` | Receiver path (`videocore/webhook`). |
-| `webhooks.tolerance_seconds` | | Largest signature timestamp difference, both ways (300). |
-| `webhooks.max_body_bytes` | | Largest accepted body (262144). |
-| `webhooks.per_minute` | | Refused requests (bad signature, body too large) per client address per minute (600). A validly signed delivery is never limited. |
-| `webhooks.api_timeout` | | Request timeout of the one API call a video event makes (5 seconds; clamped to 1 to 10). |
-| `permissions.access`, `permissions.manage` | | Permission titles checked with the Gate (`videocore_access`, `videocore_manage`). |
+`config/videocore.php` (publish with `php artisan vendor:publish --tag=videocore-config`). Secrets come from the
+environment only. Every key and every environment variable, with defaults and recommendations, is documented in
+[`docs/configuration.md`](docs/configuration.md).
 
 A missing URL or key never breaks boot: the client raises `VideoCoreNotConfigured` when it is used and
 the Connection page says so.
@@ -191,5 +147,4 @@ The fake keeps the contract's rules (404 for unknown ids, tombstones in `updated
 
 ## Tests
 
-The tests live in the host suite, `tests/Feature/VideoCore/` (see `tests/README.md`):
-`php artisan test --compact tests/Feature/VideoCore`.
+The package tests run with Orchestra Testbench (see `tests/README.md`): `vendor/bin/pest`.
