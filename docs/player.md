@@ -176,7 +176,7 @@ In the view, the existing iframe block becomes:
 
 ### The webinar page (`resources/views/dashboard/webinars/show.blade.php`)
 
-Shops with drip release also render the webinar's own video outside the Livewire component. Replace that
+Where the webinar page also renders the webinar's own video outside the Livewire component, replace that
 iframe in the same way:
 
 ```blade

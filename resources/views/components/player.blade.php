@@ -19,7 +19,12 @@
     $videoCoreFrameStyle = 'position:absolute;inset:0;width:100%;height:100%;border:0;';
     $videoCoreBoxStyle = 'position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:0.5rem;background:#000;';
     if ($context === 'lesson') {
-        $videoCoreKeyType = $videoCorePlayer->type ?? (is_object($subject) ? \Illuminate\Support\Str::snake(class_basename($subject)) : 'subject');
+        $videoCoreKeyType = $videoCorePlayer->type ?? (is_object($subject) ? match (class_basename($subject)) {
+            'Webinar' => 'webinar',
+            'WebinarPart' => 'part',
+            'WebinarPartElement' => 'element',
+            default => \Illuminate\Support\Str::snake(class_basename($subject)),
+        } : 'subject');
         $videoCoreKeyId = $videoCorePlayer->id ?? ($subject instanceof \Illuminate\Database\Eloquent\Model ? $subject->getKey() : '');
         $videoCorePlayerKey = 'videocore-player-'.$videoCoreKeyType.'-'.$videoCoreKeyId;
     } else {
