@@ -36,7 +36,7 @@ it('registers the sign route with the configured prefix, name and middleware', f
         ->and(PlayerView::signUrl())->toBe('/dashboard/videocore/sign');
 });
 
-it('binds the Filament edit link placeholder, which yields no link yet', function (): void {
+it('binds the Filament edit links, which yield no link while the shop has no such resource', function (): void {
     $editUrls = resolve(ContentEditUrl::class);
 
     expect($editUrls)->toBeInstanceOf(FilamentContentEditUrl::class)
