@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Uploads;
 
+use Core45\VideoCore\Api\Reason;
 use Core45\VideoCore\Contracts\VideoCoreApi;
 use Core45\VideoCore\Exceptions\VideoCoreException;
 use Core45\VideoCore\Support\AdminAbilities;
+use Core45\VideoCore\Support\Uuid;
 use Illuminate\Auth\Access\AuthorizationException;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -23,12 +25,17 @@ final readonly class UploadTickets
     /**
      * @param  string|null  $parentOrigin  the origin of the admin page (null: the request had no usable https origin)
      * @param  string  $userKey  throttle key of the admin user
+     * @param  string|null  $resumeVideoId  the video of an interrupted upload; refused before any API call unless it is a canonical UUID
      *
      * @throws AuthorizationException
      */
     public function create(?string $parentOrigin, bool $isSecureRequest, string $userKey, ?string $title, ?string $resumeVideoId): UploadOutcome
     {
         AdminAbilities::authorizeManage();
+
+        if ($resumeVideoId !== null && ! Uuid::isCanonical($resumeVideoId)) {
+            return UploadOutcome::refused(new UploadRefusal(Reason::ValidationFailed, Response::HTTP_UNPROCESSABLE_ENTITY));
+        }
 
         if ($parentOrigin === null) {
             return UploadOutcome::refused(new UploadRefusal($isSecureRequest ? 'no_origin' : 'not_https', Response::HTTP_UNPROCESSABLE_ENTITY));

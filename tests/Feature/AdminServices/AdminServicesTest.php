@@ -116,6 +116,25 @@ describe('account scoping', function (): void {
         $this->api->assertNotCalled('updateVideo');
     });
 
+    it('refuses an upload id that is not a canonical video id without calling the API', function (string $id): void {
+        $completion = resolve(UploadCompletion::class)->complete($id, '1');
+        $ticket = resolve(UploadTickets::class)->create('https://shop.example', true, '1', null, $id);
+
+        expect($completion->isRefused())->toBeTrue()
+            ->and($completion->refusal?->reasonKey)->toBe('video_not_found')
+            ->and($completion->refusal?->status)->toBe(404)
+            ->and($ticket->isRefused())->toBeTrue()
+            ->and($ticket->refusal?->reasonKey)->toBe('validation_failed')
+            ->and($ticket->refusal?->status)->toBe(422);
+        $this->api->assertNotCalled('getVideo');
+        $this->api->assertNotCalled('createUploadTicket');
+    })->with([
+        'path' => ['../../videos'],
+        'upper case' => ['0198C7A2-0000-7000-8000-000000000001'],
+        'trailing newline' => ["0198c7a2-0000-7000-8000-000000000001\n"],
+        'empty' => [''],
+    ]);
+
     it('does not mirror an upload completion for a video of another account', function (): void {
         $foreign = videoOfAnotherAccount();
 
