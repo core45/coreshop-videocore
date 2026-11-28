@@ -273,6 +273,16 @@ return [
             'prefix' => 'admin/videocore',
             'middleware' => ['web', 'auth'],
         ],
+        // Filament driver: the shop's resource classes whose pages "used in" links to. Class names as strings;
+        // a class or page the shop does not have yields no link. A part links to its webinar's `parts` page and
+        // an element to its part's `parts.elements` page.
+        'filament' => [
+            'resources' => [
+                'webinar' => 'App\\Filament\\Resources\\Webinars\\WebinarResource',
+                'post' => 'App\\Filament\\Resources\\Posts\\PostResource',
+                'product' => 'App\\Filament\\Resources\\Products\\ProductResource',
+            ],
+        ],
     ],
 
     /**
