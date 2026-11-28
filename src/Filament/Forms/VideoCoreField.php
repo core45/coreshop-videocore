@@ -87,7 +87,9 @@ final class VideoCoreField extends TextInput
     }
 
     /**
-     * What the host form saves: canonical for a VideoCore URL, unchanged for any other URL, null when empty.
+     * What the host form saves: canonical for a VideoCore URL, unchanged for any other URL, null when empty or
+     * refused. Validation shows the refusal before the form is saved; should a host skip validation, a refused
+     * value is still never saved (fail closed).
      */
     public function canonicalState(mixed $state): ?string
     {
@@ -99,7 +101,7 @@ final class VideoCoreField extends TextInput
 
         return match ($result->status) {
             AttachmentStatus::Cleared => null,
-            AttachmentStatus::Refused => $state,
+            AttachmentStatus::Refused => null,
             default => $result->value,
         };
     }

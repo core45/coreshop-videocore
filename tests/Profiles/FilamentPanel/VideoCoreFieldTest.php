@@ -170,3 +170,9 @@ it('opens the picker from inside an inline action form', function (): void {
         ->callMountedAction()
         ->assertSet('savedFromAction', ['pl' => fieldUrl($this->other->id), 'en' => null]);
 });
+
+it('never saves a refused value, even when the host skips validation', function (): void {
+    expect(VideoCoreField::make('iframe')->canonicalState(fieldUrl($this->failed->id)))->toBeNull()
+        ->and(VideoCoreField::make('iframe')->canonicalState(fieldUrl($this->protected->id)))->toBeNull()
+        ->and(VideoCoreField::make('iframe')->lesson()->canonicalState(fieldUrl($this->protected->id)))->toBe(fieldUrl($this->protected->id));
+});
