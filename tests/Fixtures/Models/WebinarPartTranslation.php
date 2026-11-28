@@ -1,0 +1,19 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Core45\VideoCore\Tests\Fixtures\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Fixture translation row of `webinar_part_translations`.
+ */
+class WebinarPartTranslation extends Model
+{
+    public $timestamps = false;
+
+    protected $table = 'webinar_part_translations';
+
+    protected $guarded = [];
+}
