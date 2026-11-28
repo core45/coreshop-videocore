@@ -35,6 +35,9 @@ final class AnalyticsChart extends ChartWidget
 
     protected ?string $maxHeight = '300px';
 
+    /** The reports change only with the filters, which mount a new chart: no polling. */
+    protected ?string $pollingInterval = null;
+
     protected int|string|array $columnSpan = 'full';
 
     public static function canView(): bool

@@ -144,3 +144,11 @@ it('explains a missing configuration instead of offering the widget', function (
         ->assertSee(__('videocore::uploads.not_configured_hint'))
         ->assertDontSeeHtml('data-videocore-filament-upload');
 });
+
+it('draws the chart without polling the API', function (): void {
+    $this->actingAs(VideoCoreFixtures::admin(false));
+
+    Livewire::test(AnalyticsChart::class, ['report' => 'overview', 'filters' => []])
+        ->assertOk()
+        ->assertDontSeeHtml('wire:poll');
+});
