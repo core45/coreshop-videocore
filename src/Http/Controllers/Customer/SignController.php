@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Http\Controllers\Customer;
 
-use App\Http\Controllers\Controller;
 use Core45\VideoCore\Api\Reason;
+use Core45\VideoCore\Contracts\LessonAccess;
 use Core45\VideoCore\Embed\EmbedOrigin;
 use Core45\VideoCore\Embed\EmbedSigning;
 use Core45\VideoCore\Embed\InvalidEmbedInputException;
@@ -13,11 +13,13 @@ use Core45\VideoCore\Embed\VideoCoreUrl;
 use Core45\VideoCore\Enums\SignMode;
 use Core45\VideoCore\Exceptions\VideoCoreApiException;
 use Core45\VideoCore\Exceptions\VideoCoreException;
-use Core45\VideoCore\Player\LessonAccess;
+use Core45\VideoCore\Player\LessonSubject;
 use Core45\VideoCore\Player\LessonSubjectType;
 use Core45\VideoCore\Player\LessonVideo;
 use Core45\VideoCore\Player\ServerSignThrottle;
 use Core45\VideoCore\Player\SignThrottle;
+use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -29,23 +31,25 @@ use Symfony\Component\HttpFoundation\Response;
  * Answers the lesson player's script with a short-lived signed embed URL (protection level 2).
  *
  * The browser names only the subject (type and id) and the locale; the video comes from the stored
- * content and the origin from the request, never from the client. The host's access rule runs on every
- * call, so a renewal after access was revoked is refused. Refusals and answers are `no-store`; nothing
+ * content and the origin from the request, never from the client. The lesson access rule
+ * ({@see LessonAccess}: enrolment, active flags, drip release) runs on every call, so a renewal after access was revoked is refused. Refusals and answers are `no-store`; nothing
  * that carries the signature or the secret is logged.
  *
- * Order: authentication, the per-customer throttle (every attempt counts), the input, the host access rule,
+ * Order: authentication and the optional `videocore.player.gate` ability, the per-customer throttle (every attempt counts), the input, the host access rule,
  * the stored video, whether signing is offered, the origin, then the shop-wide server-signing cap
  * ({@see ServerSignThrottle}, server mode only), then signing. A customer without access never reaches the
  * shop-wide cap, so cannot spend the budget other customers need.
  */
-final class SignController extends Controller
+final class SignController
 {
-    public function __invoke(Request $request, EmbedSigning $signing): JsonResponse
+    public function __invoke(Request $request, EmbedSigning $signing, LessonAccess $access): JsonResponse
     {
-        abort_if(Gate::denies('customer_panel_access'), Response::HTTP_NOT_FOUND, '404 Not Found');
+        $gate = config('videocore.player.gate');
+        abort_if(is_string($gate) && $gate !== '' && Gate::denies($gate), Response::HTTP_NOT_FOUND, '404 Not Found');
 
-        $userId = $request->user()?->getAuthIdentifier();
-        abort_unless(is_int($userId) || is_string($userId), Response::HTTP_NOT_FOUND, '404 Not Found');
+        $user = $request->user();
+        $userId = $user?->getAuthIdentifier();
+        abort_unless($user instanceof Authenticatable && (is_int($userId) || is_string($userId)), Response::HTTP_NOT_FOUND, '404 Not Found');
 
         $retryAfter = SignThrottle::hit($userId);
 
@@ -62,8 +66,9 @@ final class SignController extends Controller
 
         abort_unless(LessonVideo::isSupportedLocale($validated['locale']), Response::HTTP_NOT_FOUND, '404 Not Found');
 
-        $subject = LessonAccess::accessibleSubject(LessonSubjectType::from($validated['type']), (int) $validated['id'], $userId);
-        abort_if($subject === null, Response::HTTP_NOT_FOUND, '404 Not Found');
+        $lessonSubject = new LessonSubject(LessonSubjectType::from($validated['type']), (int) $validated['id']);
+        $subject = $lessonSubject->model();
+        abort_unless($subject instanceof Model && $access->allows($user, $lessonSubject), Response::HTTP_NOT_FOUND, '404 Not Found');
 
         $stored = LessonVideo::storedValue($subject, $validated['locale']);
 

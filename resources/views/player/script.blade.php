@@ -1,6 +1,6 @@
 {{-- The lesson player's config and script. Included by the component, once per page. See docs/player.md. --}}
 <script>window.videoCorePlayerConfig = {{ \Illuminate\Support\Js::from([
-    'endpoint' => route('customer.videocore.sign', absolute: false),
+    'endpoint' => \Core45\VideoCore\Player\PlayerView::signUrl(),
     'messages' => [
         'loading' => __('videocore::player.loading'),
         'unavailable' => __('videocore::player.unavailable'),

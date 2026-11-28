@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Player;
 
-use App\Models\Webinar;
-use App\Models\WebinarPart;
-use App\Models\WebinarPartElement;
+use Core45\VideoCore\Library\ContentType;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * The three host models a lesson video belongs to, and the short names the sign endpoint accepts.
+ * The three lesson content types a lesson video belongs to, and the short names the sign endpoint accepts.
+ * Their models come from the content catalogue (`videocore.content`).
  */
 enum LessonSubjectType: string
 {
@@ -18,25 +17,43 @@ enum LessonSubjectType: string
     case Part = 'part';
     case Element = 'element';
 
-    /**
-     * @return class-string<Webinar|WebinarPart|WebinarPartElement>
-     */
-    public function modelClass(): string
+    public function contentType(): ContentType
     {
         return match ($this) {
-            self::Webinar => Webinar::class,
-            self::Part => WebinarPart::class,
-            self::Element => WebinarPartElement::class,
+            self::Webinar => ContentType::Webinar,
+            self::Part => ContentType::WebinarPart,
+            self::Element => ContentType::WebinarPartElement,
+        };
+    }
+
+    /**
+     * @return class-string<Model>|null null when the type is not configured or its model does not exist
+     */
+    public function modelClass(): ?string
+    {
+        return $this->contentType()->modelClass();
+    }
+
+    public static function fromContentType(ContentType $type): ?self
+    {
+        return match ($type) {
+            ContentType::Webinar => self::Webinar,
+            ContentType::WebinarPart => self::Part,
+            ContentType::WebinarPartElement => self::Element,
+            default => null,
         };
     }
 
     public static function fromModel(Model $model): ?self
     {
-        return match (true) {
-            $model instanceof Webinar => self::Webinar,
-            $model instanceof WebinarPart => self::Part,
-            $model instanceof WebinarPartElement => self::Element,
-            default => null,
-        };
+        foreach (self::cases() as $type) {
+            $class = $type->modelClass();
+
+            if ($class !== null && $model instanceof $class) {
+                return $type;
+            }
+        }
+
+        return null;
     }
 }

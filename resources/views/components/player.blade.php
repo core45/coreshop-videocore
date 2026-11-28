@@ -2,7 +2,8 @@
     <x-videocore::player context="public" :url="$product->video" title="...">existing markup</x-videocore::player>
     <x-videocore::player context="lesson" :subject="$webinarPart" title="...">existing markup</x-videocore::player>
 
-    The caller picks the context. A URL that is not a VideoCore embed yields the slot. See docs/player.md.
+    The caller picks the context. A URL that is not a VideoCore embed yields the slot. In lesson mode a viewer
+    the lesson access rule refuses (or a guest) gets nothing at all. See docs/player.md.
     In lesson mode with a signing secret, the HTML carries only the subject type, id and locale: no video id
     and no URL. The script fetches a signed URL on click. It is delivered once per page: through Livewire's
     @assets when Livewire is installed (works inside and outside Livewire components), otherwise through the
@@ -19,19 +20,14 @@
     $videoCoreFrameStyle = 'position:absolute;inset:0;width:100%;height:100%;border:0;';
     $videoCoreBoxStyle = 'position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:0.5rem;background:#000;';
     if ($context === 'lesson') {
-        $videoCoreKeyType = $videoCorePlayer->type ?? (is_object($subject) ? match (class_basename($subject)) {
-            'Webinar' => 'webinar',
-            'WebinarPart' => 'part',
-            'WebinarPartElement' => 'element',
-            default => \Illuminate\Support\Str::snake(class_basename($subject)),
-        } : 'subject');
-        $videoCoreKeyId = $videoCorePlayer->id ?? ($subject instanceof \Illuminate\Database\Eloquent\Model ? $subject->getKey() : '');
-        $videoCorePlayerKey = 'videocore-player-'.$videoCoreKeyType.'-'.$videoCoreKeyId;
+        $videoCorePlayerKey = 'videocore-player-'.$videoCorePlayer->type.'-'.$videoCorePlayer->id;
     } else {
         $videoCorePlayerKey = 'videocore-player-public-'.substr(hash('sha256', (string) $videoCorePlayer->src), 0, 16);
     }
 @endphp
-@if($videoCorePlayer->mode === \Core45\VideoCore\Player\PlayerView::MODE_SLOT)
+@if($videoCorePlayer->mode === \Core45\VideoCore\Player\PlayerView::MODE_NONE)
+{{-- The lesson access rule refused this viewer: nothing is rendered, not even the slot. --}}
+@elseif($videoCorePlayer->mode === \Core45\VideoCore\Player\PlayerView::MODE_SLOT)
 {{ $slot }}
 @elseif($videoCorePlayer->mode === \Core45\VideoCore\Player\PlayerView::MODE_PLAIN)
 <div class="videocore-player" style="{{ $videoCoreBoxStyle }}" wire:key="{{ $videoCorePlayerKey }}">
