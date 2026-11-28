@@ -155,8 +155,9 @@ return [
         ],
         'spatie' => [
             'guard' => 'web',
-            // Role names that are granted both permissions (a role that does not exist is skipped).
-            'roles' => ['super_admin', 'admin'],
+            // Role names that are granted both permissions. Empty by default: no role is granted; list roles here,
+            // or assign both through Filament Shield. With spatie teams on, only global roles (team null) are granted.
+            'roles' => [],
         ],
     ],
 
@@ -302,13 +303,18 @@ return [
      * Contracts\LessonAccess). A customer may watch a lesson subject only when all of these hold:
      *
      *   - enrolment: a row in `enrolment.table` links the user and the webinar, with `enrolment.denied_column`
-     *     false (that column is checked only when it exists; null disables it);
-     *   - active_columns: the subject, its part and its webinar have the column true (null disables a check);
+     *     false;
+     *   - active_columns: the subject, its part and its webinar have the column true;
      *   - drip release: when `release_service` resolves, the part (an element: its part) must be unlocked
      *     (`isUnlocked($user, $part)`). `release_service` is `auto` (the first class of
      *     `release_service_candidates` that exists and has isUnlocked), a class name, or null. When the part
      *     table has `release_column` but no service resolves, every part and element is refused (fail
      *     closed), and videocore:doctor fails.
+     *
+     * Every key has its default in Host\LessonAccessSettings: a key left out (a published config is merged only
+     * one level deep) means its default, and only an explicit null switches a check off. A denied_column that is
+     * set but missing from the enrolment table refuses every enrolment. The enrolment table and keys cannot be
+     * switched off.
      */
     'lesson_access' => [
         'enrolment' => [
