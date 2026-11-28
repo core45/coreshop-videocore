@@ -25,10 +25,11 @@ content still uses carries the badge "Deleted, still used". Sorting works on eve
 
 ## UsedInScanner
 
-`Core45\VideoCore\Library\UsedInScanner` scans the five translation columns of the host integration map
-(`webinar_translations.iframe`, `webinar_part_translations.iframe`, `webinar_part_element_translations.iframe`,
-`post_translations.video`, `product_translations.video`; every locale) with one `LIKE '%/embed/%'` query per table
-(5 queries, independent of the number of videos) plus `config('coreshop.promo_free_lesson_video_url')`, and parses
+`Core45\VideoCore\Library\UsedInScanner` scans the translation column of every type in the content catalogue
+(`videocore.content`; by default `webinar_translations.iframe`, `webinar_part_translations.iframe`,
+`webinar_part_element_translations.iframe`, `post_translations.video`, `product_translations.video`; every locale)
+with one `LIKE '%/embed/%'` query per table (independent of the number of videos) plus the config values listed in
+`videocore.extra_sources`, and parses
 them with `VideoCoreUrl::extractVideoIds()`.
 
 - `map()`: `array<videoId, list<UsedInReference>>`; a reference has `type` (`ContentType`), `contentId`, `locale`,

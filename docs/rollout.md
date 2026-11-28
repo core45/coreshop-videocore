@@ -48,7 +48,7 @@ Set in the shop's `.env` (never commit it):
 `php artisan config:clear` afterwards if the shop caches its configuration (**verify on the server**: whether
 config caching is on).
 
-While `VIDEOCORE_URL` is empty the shop still accepts pasted `https://app.core45.com/embed/<id>` links
+While `VIDEOCORE_URL` is empty the shop still accepts pasted `https://app.videocore.example/embed/<id>` links
 (the host's `videos:replace-vimeo` flow relies on it), but checks nothing else: not the account, not the state,
 not protection. So setting `VIDEOCORE_URL` for the first time, or changing it, makes the `videocore:adopt --dry-run` of step 6B.1
 **required** before go-live (recommended default - revisit).

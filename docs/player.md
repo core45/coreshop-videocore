@@ -65,14 +65,16 @@ endpoint both use this function, so they always agree on the video.
    answer within 8 seconds counts as a refusal.
 4. The endpoint checks, in this order:
    1. the customer is logged in (`auth`; a guest gets 401 JSON);
-   2. `Gate::allows('customer_panel_access')`, otherwise 404, as the host does;
+   2. the optional `videocore.player.gate` ability (CoreShop 9 profile: `customer_panel_access`), otherwise 404;
    3. the per-customer throttle (`videocore.sign.per_minute`, 60). Every attempt counts. Over the limit
       it answers 429 `{code: "throttled"}` with `Retry-After`;
    4. the input: `type` is one of the three, `id` is an integer, and `locale` is configured (otherwise 422
       or 404);
-   5. the host's access rule, exactly: the subject is resolved (element, then part, then webinar), then
-      `Webinar::whereHas('users', user_id = me)`. A subject that does not exist and one the customer did
-      not buy get the same 404;
+   5. the lesson access rule (`Contracts\LessonAccess`, default `Host\DefaultLessonAccess`, see
+      [configuration.md](configuration.md#lesson-access)): the subject, its part and its webinar resolve and are
+      active, a `user_webinar` row without `access_denied` exists, and a drip-released part is unlocked (fail
+      closed when the drip column exists without a release service). A subject that does not exist and one the
+      customer may not watch get the same 404. The component runs the same rule before it renders anything;
    6. the stored URL for that subject and locale. Empty gives 422 `no_video`. Not a VideoCore URL gives
       422 `not_videocore`;
    7. the signing mode (`EmbedSigning::isOffered()`, the same rule the page uses): a secret is set, or

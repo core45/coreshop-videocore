@@ -29,9 +29,10 @@ customer who owns the lesson. Level 2 needs `VIDEOCORE_EMBED_SECRET`; without it
 ## Requirements
 
 - PHP `^8.4` and Laravel 13 (`illuminate/*` `^13.0`).
-- The Coreshop host: the admin layout `layouts.admin`, the `App\Http\Controllers\Controller` base
-  class, the `roles`, `permissions` and `permission_role` tables, and the `mcamara/laravel-localization`
-  routing the host admin uses.
+- A CoreShop shop schema (webinars, parts, elements, posts, products with Astrotomic translations). Everything
+  shop-specific is configuration: the content catalogue, the admin driver (Blade or Filament), the permission
+  driver (CoreShop 9 tables, spatie/laravel-permission or none), route prefixes and middleware, and the lesson
+  access rule. See `docs/configuration.md` for every key and the CoreShop 9 and Filament profiles.
 
 ## What the package registers
 
@@ -43,9 +44,10 @@ One provider, `Core45\VideoCore\VideoCoreServiceProvider`, is auto-discovered
 - the migrations of the package (`database/migrations`);
 - the customer routes (`routes/customer.php`, files in `routes/customer/`), the same way;
 - console commands, doctor checks and scheduled tasks, discovered from their directories (`docs/architecture.md`);
-- the admin routes (`routes/admin.php`, files in `routes/admin/`), loaded in `boot()` so they come before the host's catch-all
-  `Route::any('{link}')`. They mirror the host's `admin.` group: web group, locale wrapper, `auth`,
-  `verified`, `staffmember`, name prefix `admin.videocore.`, URL prefix `admin/videocore`;
+- the admin routes, loaded in `boot()` so they come before a host catch-all `Route::any('{link}')`: the Blade
+  pages (`routes/admin.php`, files in `routes/admin/`, name prefix `admin.videocore.`, Blade admin driver only) and
+  the shared endpoints (`routes/endpoints.php`, name prefix `videocore.api.`, Blade and Filament drivers), with the
+  prefixes and middleware of `videocore.admin.*` (`docs/configuration.md`);
 - `bindIf()` for the contracts a host may override: `Core45\VideoCore\Contracts\VideoCoreApi`
   (default `Core45\VideoCore\Api\VideoCoreClient`; see `registerDefaultBindings()`) and
   `Core45\VideoCore\Contracts\VideoCoreAnalyticsApi` (default `Core45\VideoCore\Api\VideoCoreAnalyticsClient`);
@@ -83,8 +85,9 @@ One provider, `Core45\VideoCore\VideoCoreServiceProvider`, is auto-discovered
    the `sync` block and the permission names.
 
 3. Run `php artisan migrate`. The migration `add_videocore_permissions` creates `videocore_access` (view)
-   and `videocore_manage` (change) and grants both to every role that holds `setting_access`. It is
-   idempotent and reversible.
+   and `videocore_manage` (change) through the permission driver (`videocore.permissions.driver`): CoreShop 9 grants
+   both to every role that holds `setting_access`, spatie to the roles in `videocore.permissions.spatie.roles`. It is
+   idempotent, and rolling it back removes only those two permissions.
 
 4. Grant the permissions to other roles on the admin roles screen if needed. The sidebar dropdown
    "Videos" / "Wideo" (guarded by `videocore_access`) holds Library, Analytics and Connection.
@@ -156,8 +159,8 @@ Run it after changing the environment. Details: `docs/client.md`.
 php artisan videocore:permissions
 ```
 
-creates the admin permissions `videocore_access` and `videocore_manage` when they are missing and grants them to
-every role that holds `setting_access`. Safe to run any number of times; it never removes anything. Run it when
+creates the admin permissions `videocore_access` and `videocore_manage` when they are missing and grants them
+through the permission driver (CoreShop 9: every role that holds `setting_access`). Safe to run any number of times; it never removes anything. Run it when
 the shop's database is seeded after the package migrations (the host seeders rebuild the permission tables), or
 when the doctor's "Admin permissions" line fails.
 
