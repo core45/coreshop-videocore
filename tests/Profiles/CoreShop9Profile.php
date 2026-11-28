@@ -33,4 +33,11 @@ abstract class CoreShop9Profile extends TestCase
         $config->set('videocore.permissions.driver', 'coreshop9');
         $config->set('videocore.extra_sources', ['coreshop.promo_free_lesson_video_url' => 'videocore::library.used_in.types.promo']);
     }
+
+    protected function defineDatabaseMigrations(): void
+    {
+        parent::defineDatabaseMigrations();
+
+        $this->loadMigrationsFrom(__DIR__.'/../Fixtures/coreshop9-migrations');
+    }
 }
