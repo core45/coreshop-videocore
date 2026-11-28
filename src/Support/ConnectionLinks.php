@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Support;
 
+use League\Uri\Uri;
+
 /**
  * The links of the connection pages (Blade and Filament): the VideoCore panel, and the "action" link an API
  * error may carry, shown only when it points at the configured VideoCore host.
@@ -26,7 +28,9 @@ final class ConnectionLinks
 
     /**
      * A link the API sent with an error is shown only when it points at the configured VideoCore host, so a
-     * wrong answer can never send an admin to another site.
+     * wrong answer can never send an admin to another site. The link is parsed strictly ({@see StrictHttpsUrl}:
+     * https only, no backslash, whitespace, control character or userinfo), so PHP and the browser read the same
+     * host, and the parsed URL is returned, never the raw input.
      */
     public static function sameSiteUrl(?string $candidate): ?string
     {
@@ -36,14 +40,15 @@ final class ConnectionLinks
             return null;
         }
 
-        $candidateHost = parse_url($candidate, PHP_URL_HOST);
-        $scheme = parse_url($candidate, PHP_URL_SCHEME);
+        $uri = StrictHttpsUrl::parse($candidate);
+        $candidateHost = $uri instanceof Uri ? StrictHttpsUrl::dnsHost($uri) : null;
+        $panelHost = parse_url($panel, PHP_URL_HOST);
 
-        return is_string($candidateHost)
-            && in_array(is_string($scheme) ? strtolower($scheme) : '', ['http', 'https'], true)
-            && strcasecmp($candidateHost, (string) parse_url($panel, PHP_URL_HOST)) === 0
-            ? $candidate
-            : null;
+        if (! $uri instanceof Uri || $candidateHost === null || ! is_string($panelHost)) {
+            return null;
+        }
+
+        return $candidateHost === rtrim(strtolower($panelHost), '.') ? $uri->toString() : null;
     }
 
     /**
