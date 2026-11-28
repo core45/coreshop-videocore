@@ -58,10 +58,18 @@ One provider, `Core45\VideoCore\VideoCoreServiceProvider`, is auto-discovered
 
 ## Install on a host
 
-1. Require the package (auto-discovered by Laravel):
+1. Add the GitHub repository to the host `composer.json` (the package is not on Packagist yet):
+
+   ```json
+   "repositories": [
+       { "type": "vcs", "url": "https://github.com/core45/coreshop-videocore.git" }
+   ]
+   ```
+
+   Then require it (auto-discovered by Laravel):
 
    ```
-   composer require core45/coreshop-videocore
+   composer require core45/coreshop-videocore:^1.0
    ```
 
 2. Set the environment keys (every variable is listed in `docs/configuration.md`):
