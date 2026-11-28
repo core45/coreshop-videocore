@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Core45\VideoCore\Attachment\AttachmentContext;
 use Core45\VideoCore\Contracts\VideoCoreApi;
 use Core45\VideoCore\Enums\VideoState;
 use Core45\VideoCore\Filament\Forms\VideoCoreField;
@@ -87,6 +88,19 @@ it('refuses a protected video in a public context and accepts it in a lesson', f
         ->call('save')
         ->assertHasNoFormErrors()
         ->assertSet('saved.pl.iframe', fieldUrl($this->protected->id));
+});
+
+it('makes the attached videos playable on the shop after saving', function (): void {
+    $outcomes = VideoCoreField::afterStored(
+        ['pl' => ['iframe' => fieldUrl($this->ready->id)], 'en' => ['iframe' => 'https://vimeo.com/1'], 'de' => ['iframe' => fieldUrl($this->other->id)]],
+        'iframe',
+        AttachmentContext::lesson(),
+    );
+
+    // Only the configured locales (pl, en) are read: the de value is not one of this shop's locales.
+    expect(array_keys($outcomes))->toBe([$this->ready->id])
+        ->and($outcomes[$this->ready->id]->ok)->toBeTrue()
+        ->and(array_map(static fn ($rule): string => $rule->origin, $this->fake->listEmbedRules($this->ready->id)))->toBe(['https://shop.example']);
 });
 
 it('knows its context', function (): void {

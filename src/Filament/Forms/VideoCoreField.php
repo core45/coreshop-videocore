@@ -7,6 +7,7 @@ namespace Core45\VideoCore\Filament\Forms;
 use Closure;
 use Core45\VideoCore\Attachment\AttachmentContext;
 use Core45\VideoCore\Attachment\AttachmentStatus;
+use Core45\VideoCore\Attachment\EnsureResult;
 use Core45\VideoCore\Attachment\VideoAttachment;
 use Core45\VideoCore\Enums\VideoState;
 use Core45\VideoCore\Picker\PickerSearch;
@@ -101,6 +102,36 @@ final class VideoCoreField extends TextInput
             AttachmentStatus::Refused => $state,
             default => $result->value,
         };
+    }
+
+    /**
+     * Call after the host saved a form with VideoCore fields: makes every attached video playable on the shop's
+     * origins and drops the "used in" cache ({@see VideoAttachment::afterStored()}). Reads `$data[$locale][$field]`
+     * for every locale in `translatable.locales`, or `$data[$field]` for an untranslated field. Never throws;
+     * a failed outcome carries a message to show as a warning (the content is already saved).
+     *
+     * @param  array<array-key, mixed>  $data
+     * @return array<string, EnsureResult> by video id
+     */
+    public static function afterStored(array $data, string $field, AttachmentContext $context): array
+    {
+        $values = [];
+
+        foreach ((array) config('translatable.locales', []) as $key => $value) {
+            $locale = is_string($key) ? $key : $value;
+
+            if (is_string($locale) && is_array($data[$locale] ?? null) && array_key_exists($field, $data[$locale])) {
+                $values[$locale] = $data[$locale][$field];
+            }
+        }
+
+        if ($values === [] && array_key_exists($field, $data)) {
+            $values[$field] = $data[$field];
+        }
+
+        $attachment = resolve(VideoAttachment::class);
+
+        return $attachment->afterStored($attachment->normalizeLocales($values, $context));
     }
 
     public function pickerAction(): Action
