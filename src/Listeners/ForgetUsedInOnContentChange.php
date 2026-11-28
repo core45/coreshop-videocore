@@ -4,19 +4,15 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Listeners;
 
-use App\Models\Post;
-use App\Models\Product;
-use App\Models\Webinar;
-use App\Models\WebinarPart;
-use App\Models\WebinarPartElement;
 use Core45\VideoCore\Contracts\ModelListener;
+use Core45\VideoCore\Host\ContentCatalogue;
 use Core45\VideoCore\Library\UsedInScanner;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * The "used in" scan reads the translation tables of the five content models. Astrotomic saves the
- * translations when the parent model is saved, so listening to the parents is enough: a saved or deleted
- * page drops the cached scan and the library shows the change at once.
+ * The "used in" scan reads the translation tables of the content catalogue. Astrotomic saves the
+ * translations when the parent model is saved, so listening to the catalogue's models is enough: a saved or
+ * deleted page drops the cached scan and the library shows the change at once.
  */
 final readonly class ForgetUsedInOnContentChange implements ModelListener
 {
@@ -27,13 +23,7 @@ final readonly class ForgetUsedInOnContentChange implements ModelListener
      */
     public static function models(): array
     {
-        return [
-            Webinar::class,
-            WebinarPart::class,
-            WebinarPartElement::class,
-            Post::class,
-            Product::class,
-        ];
+        return ContentCatalogue::modelClasses();
     }
 
     public function handle(Model $model): void

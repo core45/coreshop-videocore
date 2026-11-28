@@ -132,9 +132,190 @@ return [
         'api_timeout' => 5,
     ],
 
-    // Permission titles checked with the Gate.
+    /**
+     * Admin permissions. `access` opens the Videos pages and the picker, `manage` allows every change.
+     * Both are checked through the Gate (`$user->can()`), whatever the driver.
+     *
+     * driver: how the two permissions are installed (package migration, `php artisan videocore:permissions`):
+     *   - `auto` (default): `spatie` when spatie/laravel-permission is installed, otherwise `coreshop9`
+     *     when the tables `permissions`, `permission_role` and `roles` exist, otherwise `none`;
+     *   - `coreshop9`: CoreShop 9 permission tables; both permissions are granted to every role that holds
+     *     `coreshop9.reference`;
+     *   - `spatie`: spatie/laravel-permission, guard `spatie.guard`, granted to the roles in `spatie.roles`;
+     *   - `none`: nothing is installed; the host defines the two abilities itself (Gate::define), and an
+     *     undefined ability is denied.
+     */
     'permissions' => [
         'access' => 'videocore_access',
         'manage' => 'videocore_manage',
+        'driver' => env('VIDEOCORE_PERMISSIONS_DRIVER', 'auto'),
+        'coreshop9' => [
+            // Every role holding this permission is granted the two package permissions.
+            'reference' => 'setting_access',
+        ],
+        'spatie' => [
+            'guard' => 'web',
+            // Role names that are granted both permissions (a role that does not exist is skipped).
+            'roles' => ['super_admin', 'admin'],
+        ],
+    ],
+
+    /**
+     * The content catalogue: every content type that stores a video URL in a translation table. The
+     * defaults are the shared CoreShop schema; most shops set nothing. Set an entry to null to switch a
+     * type off (it is then never scanned and cannot be a lesson subject).
+     *
+     *   - model: the Eloquent model (Astrotomic translatable); a class that does not exist is ignored;
+     *   - translation_table, foreign_key, locale_column: where the translated values live;
+     *   - url_column: the column holding the video URL; title_column: the column shown as its name;
+     *   - context: `lesson` (shown only to customers who own the webinar) or `public`;
+     *   - parent, parent_key: the parent type and the column on this model holding its id (a part belongs to
+     *     a webinar, an element to a part). The lesson access rule walks this chain.
+     *
+     * The three lesson types must keep the keys webinar, webinar_part and webinar_part_element.
+     */
+    'content' => [
+        'webinar' => [
+            'model' => 'App\\Models\\Webinar',
+            'translation_table' => 'webinar_translations',
+            'foreign_key' => 'webinar_id',
+            'url_column' => 'iframe',
+            'title_column' => 'name',
+            'context' => 'lesson',
+            'parent' => null,
+            'parent_key' => null,
+        ],
+        'webinar_part' => [
+            'model' => 'App\\Models\\WebinarPart',
+            'translation_table' => 'webinar_part_translations',
+            'foreign_key' => 'webinar_part_id',
+            'url_column' => 'iframe',
+            'title_column' => 'name',
+            'context' => 'lesson',
+            'parent' => 'webinar',
+            'parent_key' => 'webinar_id',
+        ],
+        'webinar_part_element' => [
+            'model' => 'App\\Models\\WebinarPartElement',
+            'translation_table' => 'webinar_part_element_translations',
+            'foreign_key' => 'webinar_part_element_id',
+            'url_column' => 'iframe',
+            'title_column' => 'name',
+            'context' => 'lesson',
+            'parent' => 'webinar_part',
+            'parent_key' => 'webinar_part_id',
+        ],
+        'post' => [
+            'model' => 'App\\Models\\Post',
+            'translation_table' => 'post_translations',
+            'foreign_key' => 'post_id',
+            'url_column' => 'video',
+            'title_column' => 'title',
+            'context' => 'public',
+            'parent' => null,
+            'parent_key' => null,
+        ],
+        'product' => [
+            'model' => 'App\\Models\\Product',
+            'translation_table' => 'product_translations',
+            'foreign_key' => 'product_id',
+            'url_column' => 'video',
+            'title_column' => 'name',
+            'context' => 'public',
+            'parent' => null,
+            'parent_key' => null,
+        ],
+    ],
+
+    /**
+     * Config keys whose value is a video URL shown on a public page (for example a promo page). Either a
+     * list of keys or a map of key => label; a label is passed through the translator. These values are
+     * scanned for "used in" and by videocore:adopt, and are never rewritten.
+     */
+    'extra_sources' => [],
+
+    /**
+     * Wrap the package's web routes in mcamara/laravel-localization's locale prefix and middleware
+     * (localeSessionRedirect, localizationRedirect, localeViewPath, localize). Used only when that package
+     * is installed. Off by default; the CoreShop 9 profile turns it on.
+     */
+    'localization' => (bool) env('VIDEOCORE_LOCALIZATION', false),
+
+    /**
+     * The shop admin.
+     *
+     *   - driver: `auto` (default: `filament` when Filament is installed and a panel is registered,
+     *     otherwise `blade`), `blade` (the package's own Blade pages; needs yajra/laravel-datatables-oracle),
+     *     `filament` (the Filament plugin, registered in the host panel) or `none` (no admin pages);
+     *   - prefix, middleware: URI prefix and middleware of the Blade pages (route names `admin.videocore.*`);
+     *     the CoreShop 9 profile uses ['web', 'auth', 'verified', 'staffmember'];
+     *   - blade.layout: the host layout the Blade pages extend (section `content`);
+     *   - blade.edit_routes: route names of the host edit pages, linked from "used in" (called with the id);
+     *   - endpoints: the JSON and redirect endpoints that both the Blade pages and the Filament plugin use
+     *     (upload ticket, upload completed, poster, picker search; route names `videocore.api.*`),
+     *     loaded for `blade` and `filament`. Permissions are checked inside each endpoint.
+     */
+    'admin' => [
+        'driver' => env('VIDEOCORE_ADMIN_DRIVER', 'auto'),
+        'prefix' => 'admin/videocore',
+        'middleware' => ['web', 'auth'],
+        'blade' => [
+            'layout' => 'layouts.admin',
+            'edit_routes' => [
+                'webinar' => 'admin.webinars.edit',
+                'webinar_part' => 'admin.webinar-parts.edit',
+                'webinar_part_element' => 'admin.webinar-part-elements.edit',
+                'post' => 'admin.posts.edit',
+                'product' => 'admin.products.edit',
+            ],
+        ],
+        'endpoints' => [
+            'prefix' => 'admin/videocore',
+            'middleware' => ['web', 'auth'],
+        ],
+    ],
+
+    /**
+     * The customer sign endpoint of the lesson player (POST {prefix}/videocore/sign, route name
+     * {name}sign). `gate`: an ability the customer must also have (null: none); the CoreShop 9 profile
+     * uses `customer_panel_access`. A refusal is a 404.
+     */
+    'player' => [
+        'prefix' => 'customer',
+        'name' => 'customer.videocore.',
+        'middleware' => ['web', 'auth'],
+        'gate' => null,
+    ],
+
+    /**
+     * The default lesson access rule (Host\DefaultLessonAccess; a shop may bind its own
+     * Contracts\LessonAccess). A customer may watch a lesson subject only when all of these hold:
+     *
+     *   - enrolment: a row in `enrolment.table` links the user and the webinar, with `enrolment.denied_column`
+     *     false (that column is checked only when it exists; null disables it);
+     *   - active_columns: the subject, its part and its webinar have the column true (null disables a check);
+     *   - drip release: when `release_service` resolves, the part (an element: its part) must be unlocked
+     *     (`isUnlocked($user, $part)`). `release_service` is `auto` (the first class of
+     *     `release_service_candidates` that exists and has isUnlocked), a class name, or null. When the part
+     *     table has `release_column` but no service resolves, every part and element is refused (fail
+     *     closed), and videocore:doctor fails.
+     */
+    'lesson_access' => [
+        'enrolment' => [
+            'table' => 'user_webinar',
+            'user_key' => 'user_id',
+            'webinar_key' => 'webinar_id',
+            'denied_column' => 'access_denied',
+        ],
+        'active_columns' => [
+            'webinar' => 'active',
+            'webinar_part' => 'active',
+            'webinar_part_element' => 'active',
+        ],
+        'release_service' => 'auto',
+        'release_service_candidates' => [
+            'App\\Services\\Webinar\\WebinarReleaseService',
+        ],
+        'release_column' => 'webinar_release_step_id',
     ],
 ];

@@ -4,25 +4,29 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Library;
 
+use Core45\VideoCore\Contracts\ContentEditUrl;
 use Core45\VideoCore\Embed\VideoCoreUrl;
 use Core45\VideoCore\Enums\VideoState;
+use Core45\VideoCore\Host\ContentCatalogue;
+use Core45\VideoCore\Host\ExtraSources;
 use Core45\VideoCore\Models\VideoCoreVideo;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Route;
 
 /**
- * Finds every place where the host stores a VideoCore URL. One pass: a `LIKE '%/embed/%'` scan over each
- * of the five translation tables (all locales) plus the promo config value, so the query count does not
- * depend on the number of videos. The result is cached for `videocore.library.used_in_cache_seconds`
+ * Finds every place where the shop stores a VideoCore URL. One pass: a `LIKE '%/embed/%'` scan over the
+ * translation table of every type in the content catalogue (`videocore.content`, all locales) plus the values
+ * of `videocore.extra_sources`, so the query count does not depend on the number of videos. The result is cached for `videocore.library.used_in_cache_seconds`
  * (default 60) and dropped by {@see self::forget()}, which `Listeners\ForgetUsedInOnContentChange` calls
  * when a content model is saved or deleted.
  */
-final class UsedInScanner
+final readonly class UsedInScanner
 {
-    private const string CACHE_KEY = 'videocore.library.used_in';
+    private const string CACHE_KEY = 'videocore.library.used_in.v2';
 
     private const int CHUNK = 500;
+
+    public function __construct(private ContentEditUrl $editUrls) {}
 
     /**
      * @return array<string, list<UsedInReference>> references keyed by video id
@@ -132,13 +136,15 @@ final class UsedInScanner
         $rows = [];
 
         foreach (ContentType::stored() as $type) {
-            $foreignKey = (string) $type->foreignKey();
-            $urlColumn = (string) $type->urlColumn();
-            $titleColumn = (string) $type->titleColumn();
+            $definition = ContentCatalogue::require($type);
+            $foreignKey = $definition->foreignKey;
+            $urlColumn = $definition->urlColumn;
+            $titleColumn = $definition->titleColumn;
+            $localeColumn = $definition->localeColumn;
 
-            $translations = DB::table((string) $type->translationTable())
+            $translations = DB::table($definition->translationTable)
                 ->where($urlColumn, 'like', '%/embed/%')
-                ->get([$foreignKey, 'locale', $urlColumn, $titleColumn]);
+                ->get([$foreignKey, $localeColumn, $urlColumn, $titleColumn]);
 
             foreach ($translations as $translation) {
                 $contentId = (int) $translation->{$foreignKey};
@@ -149,23 +155,21 @@ final class UsedInScanner
                         'video_id' => $videoId,
                         'type' => $type->value,
                         'content_id' => $contentId,
-                        'locale' => (string) $translation->locale,
+                        'locale' => (string) $translation->{$localeColumn},
                         'title' => $title !== '' ? $title : '#'.$contentId,
                     ];
                 }
             }
         }
 
-        $promo = config('coreshop.promo_free_lesson_video_url');
-
-        if (is_string($promo)) {
-            foreach (VideoCoreUrl::extractVideoIds($promo, $baseUrl) as $videoId) {
+        foreach (ExtraSources::values() as $source) {
+            foreach (VideoCoreUrl::extractVideoIds($source['value'], $baseUrl) as $videoId) {
                 $rows[] = [
                     'video_id' => $videoId,
                     'type' => ContentType::Promo->value,
                     'content_id' => null,
                     'locale' => null,
-                    'title' => (string) __('videocore::library.used_in.types.promo'),
+                    'title' => $source['label'],
                 ];
             }
         }
@@ -175,12 +179,6 @@ final class UsedInScanner
 
     private function editUrl(ContentType $type, ?int $contentId): ?string
     {
-        $route = $type->editRouteName();
-
-        if ($route === null || $contentId === null || ! Route::has($route)) {
-            return null;
-        }
-
-        return route($route, $contentId);
+        return $contentId === null ? null : $this->editUrls->for($type, $contentId);
     }
 }

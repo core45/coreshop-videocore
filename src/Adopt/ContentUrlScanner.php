@@ -6,11 +6,14 @@ namespace Core45\VideoCore\Adopt;
 
 use Core45\VideoCore\Embed\EmbedOrigin;
 use Core45\VideoCore\Embed\VideoCoreUrl;
+use Core45\VideoCore\Host\ContentCatalogue;
+use Core45\VideoCore\Host\ExtraSources;
 use Core45\VideoCore\Library\ContentType;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Reads the stored video URLs of the five content columns (every locale) and the promo config value:
+ * Reads the stored video URLs of every content type in the catalogue (every locale) and the values of
+ * `videocore.extra_sources`:
  * one query per table, read only. Returns VideoCore URLs and, as information, Vimeo and YouTube URLs.
  */
 final class ContentUrlScanner
@@ -28,31 +31,31 @@ final class ContentUrlScanner
         $urls = [];
 
         foreach (ContentType::stored() as $type) {
-            $foreignKey = (string) $type->foreignKey();
-            $urlColumn = (string) $type->urlColumn();
-            $titleColumn = (string) $type->titleColumn();
+            $definition = ContentCatalogue::require($type);
+            $foreignKey = $definition->foreignKey;
+            $urlColumn = $definition->urlColumn;
+            $titleColumn = $definition->titleColumn;
+            $localeColumn = $definition->localeColumn;
 
-            $rows = DB::table((string) $type->translationTable())
+            $rows = DB::table($definition->translationTable)
                 ->where(function ($query) use ($urlColumn): void {
                     $query->where($urlColumn, 'like', '%/embed/%')
                         ->orWhere($urlColumn, 'like', '%vimeo%')
                         ->orWhere($urlColumn, 'like', '%youtu%');
                 })
-                ->orderBy($foreignKey)->orderBy('locale')
-                ->get([$foreignKey, 'locale', $urlColumn, $titleColumn]);
+                ->orderBy($foreignKey)->orderBy($localeColumn)
+                ->get([$foreignKey, $localeColumn, $urlColumn, $titleColumn]);
 
             foreach ($rows as $row) {
                 $contentId = (int) $row->{$foreignKey};
                 $title = trim((string) $row->{$titleColumn});
 
-                array_push($urls, ...$this->urlsIn((string) $row->{$urlColumn}, $baseUrl, $type, $contentId, (string) $row->locale, $title !== '' ? $title : '#'.$contentId));
+                array_push($urls, ...$this->urlsIn((string) $row->{$urlColumn}, $baseUrl, $type, $contentId, (string) $row->{$localeColumn}, $title !== '' ? $title : '#'.$contentId));
             }
         }
 
-        $promo = config('coreshop.promo_free_lesson_video_url');
-
-        if (is_string($promo)) {
-            array_push($urls, ...$this->urlsIn($promo, $baseUrl, ContentType::Promo, null, null, (string) __('videocore::library.used_in.types.promo')));
+        foreach (ExtraSources::values() as $source) {
+            array_push($urls, ...$this->urlsIn($source['value'], $baseUrl, ContentType::Promo, null, null, $source['label']));
         }
 
         return $urls;

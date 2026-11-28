@@ -4,22 +4,18 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Adopt;
 
-use App\Models\Post;
-use App\Models\Product;
-use App\Models\Webinar;
-use App\Models\WebinarPart;
-use App\Models\WebinarPartElement;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Core45\VideoCore\Embed\VideoCoreUrl;
+use Core45\VideoCore\Host\ContentCatalogue;
 use Core45\VideoCore\Library\ContentType;
 use Illuminate\Database\Eloquent\Model;
-use LogicException;
 use RuntimeException;
 use Throwable;
 
 /**
  * Rewrites non-canonical VideoCore URLs, one content row (item and locale) at a time, through the models so
- * model events fire. Only VideoCore URLs of the configured host change; the rest of the text stays as is.
+ * model events fire. The model of each type comes from the content catalogue (`videocore.content`). Only
+ * VideoCore URLs of the configured host change; the rest of the text stays as is.
  */
 final class UrlFixer
 {
@@ -63,8 +59,12 @@ final class UrlFixer
 
     private function rewriteRow(StoredUrl $url, string $baseUrl): bool
     {
-        $class = $this->modelClass($url->type);
-        $column = (string) $url->type->urlColumn();
+        $definition = ContentCatalogue::require($url->type);
+        $class = $definition->existingModelClass();
+
+        throw_if($class === null, RuntimeException::class, 'no model is configured for this content type');
+
+        $column = $definition->urlColumn;
 
         $model = $class::query()->find($url->contentId);
         $translation = $model instanceof TranslatableContract ? $model->getTranslation((string) $url->locale, false) : null;
@@ -84,20 +84,5 @@ final class UrlFixer
         $model->save();
 
         return true;
-    }
-
-    /**
-     * @return class-string<Model>
-     */
-    private function modelClass(ContentType $type): string
-    {
-        return match ($type) {
-            ContentType::Webinar => Webinar::class,
-            ContentType::WebinarPart => WebinarPart::class,
-            ContentType::WebinarPartElement => WebinarPartElement::class,
-            ContentType::Post => Post::class,
-            ContentType::Product => Product::class,
-            ContentType::Promo => throw new LogicException('The promo value is configuration, not a model.'),
-        };
     }
 }

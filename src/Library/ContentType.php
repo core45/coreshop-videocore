@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Library;
 
+use Core45\VideoCore\Host\ContentCatalogue;
+use Illuminate\Database\Eloquent\Model;
+
 /**
- * The places where the host stores a VideoCore URL (docs/host-integration-map.md, "Video URL columns"),
- * plus the promo config value. Webinars, parts and elements are lesson content (shown only to customers
- * who own the webinar); products, posts and the promo page are public.
+ * The places where a shop stores a VideoCore URL. The five stored types are described by the content
+ * catalogue (`videocore.content`, {@see ContentCatalogue}); `promo` stands for every value read from
+ * configuration (`videocore.extra_sources`). Lesson types are shown only to customers who own the webinar;
+ * the others are public.
  */
 enum ContentType: string
 {
@@ -19,71 +23,49 @@ enum ContentType: string
     case Promo = 'promo';
 
     /**
-     * The types that live in a translation table, in scan order.
+     * The configured types that live in a translation table, in scan order. A type the shop set to null
+     * in `videocore.content` is left out.
      *
      * @return list<self>
      */
     public static function stored(): array
     {
-        return [self::Webinar, self::WebinarPart, self::WebinarPartElement, self::Post, self::Product];
+        return array_values(array_filter(
+            [self::Webinar, self::WebinarPart, self::WebinarPartElement, self::Post, self::Product],
+            static fn (self $type): bool => config('videocore.content.'.$type->value) !== null && config('videocore.content.'.$type->value) !== false,
+        ));
     }
 
     public function translationTable(): ?string
     {
-        return match ($this) {
-            self::Webinar => 'webinar_translations',
-            self::WebinarPart => 'webinar_part_translations',
-            self::WebinarPartElement => 'webinar_part_element_translations',
-            self::Post => 'post_translations',
-            self::Product => 'product_translations',
-            self::Promo => null,
-        };
+        return ContentCatalogue::definition($this)?->translationTable;
     }
 
     public function foreignKey(): ?string
     {
-        return match ($this) {
-            self::Webinar => 'webinar_id',
-            self::WebinarPart => 'webinar_part_id',
-            self::WebinarPartElement => 'webinar_part_element_id',
-            self::Post => 'post_id',
-            self::Product => 'product_id',
-            self::Promo => null,
-        };
+        return ContentCatalogue::definition($this)?->foreignKey;
     }
 
     public function urlColumn(): ?string
     {
-        return match ($this) {
-            self::Webinar, self::WebinarPart, self::WebinarPartElement => 'iframe',
-            self::Post, self::Product => 'video',
-            self::Promo => null,
-        };
+        return ContentCatalogue::definition($this)?->urlColumn;
     }
 
     public function titleColumn(): ?string
     {
-        return match ($this) {
-            self::Webinar, self::WebinarPart, self::WebinarPartElement, self::Product => 'name',
-            self::Post => 'title',
-            self::Promo => null,
-        };
+        return ContentCatalogue::definition($this)?->titleColumn;
     }
 
-    public function editRouteName(): ?string
+    /**
+     * @return class-string<Model>|null
+     */
+    public function modelClass(): ?string
     {
-        return match ($this) {
-            self::Webinar => 'admin.webinars.edit',
-            self::WebinarPart => 'admin.webinar-parts.edit',
-            self::WebinarPartElement => 'admin.webinar-part-elements.edit',
-            self::Post => 'admin.posts.edit',
-            self::Product => 'admin.products.edit',
-            self::Promo => null,
-        };
+        return ContentCatalogue::definition($this)?->existingModelClass();
     }
 
     public function isLessonContext(): bool
     {
-        return in_array($this, [self::Webinar, self::WebinarPart, self::WebinarPartElement], true);
+        return ContentCatalogue::definition($this)->isLesson ?? false;
     }
 }
