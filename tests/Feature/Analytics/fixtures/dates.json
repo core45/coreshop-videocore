@@ -1,0 +1,151 @@
+{
+  "range": {
+    "preset": "custom",
+    "from": "2026-10-01",
+    "to": "2026-11-12",
+    "days": 43,
+    "adjusted": true
+  },
+  "video_id": null,
+  "coverage": {
+    "capture_started_on": "2026-10-15",
+    "starts_before_capture": true,
+    "unique_viewers_from": "2026-09-01",
+    "unique_viewers_partial": false,
+    "updated_at": "2026-11-22T13:55:00Z"
+  },
+  "by": "week",
+  "data": [
+    {
+      "period": "2026-09-28",
+      "first_day": "2026-10-01",
+      "last_day": "2026-10-04",
+      "metrics": {
+        "impressions": 40,
+        "views": 14,
+        "captured_views": 0,
+        "unique_viewers": 9,
+        "watched_seconds": 0,
+        "finishes": 0,
+        "average_watched_seconds": null,
+        "average_percent_watched": null,
+        "completion_rate": null,
+        "play_rate": 35.0
+      }
+    },
+    {
+      "period": "2026-10-05",
+      "first_day": "2026-10-05",
+      "last_day": "2026-10-11",
+      "metrics": {
+        "impressions": 0,
+        "views": 0,
+        "captured_views": 0,
+        "unique_viewers": 0,
+        "watched_seconds": 0,
+        "finishes": 0,
+        "average_watched_seconds": null,
+        "average_percent_watched": null,
+        "completion_rate": null,
+        "play_rate": null
+      }
+    },
+    {
+      "period": "2026-10-12",
+      "first_day": "2026-10-12",
+      "last_day": "2026-10-18",
+      "metrics": {
+        "impressions": 500,
+        "views": 180,
+        "captured_views": 150,
+        "unique_viewers": 70,
+        "watched_seconds": 18000,
+        "finishes": 60,
+        "average_watched_seconds": 120,
+        "average_percent_watched": 58.14,
+        "completion_rate": 40.0,
+        "play_rate": 36.0
+      }
+    },
+    {
+      "period": "2026-10-19",
+      "first_day": "2026-10-19",
+      "last_day": "2026-10-25",
+      "metrics": {
+        "impressions": 0,
+        "views": 0,
+        "captured_views": 0,
+        "unique_viewers": 0,
+        "watched_seconds": 0,
+        "finishes": 0,
+        "average_watched_seconds": null,
+        "average_percent_watched": null,
+        "completion_rate": null,
+        "play_rate": null
+      }
+    },
+    {
+      "period": "2026-10-26",
+      "first_day": "2026-10-26",
+      "last_day": "2026-11-01",
+      "metrics": {
+        "impressions": 0,
+        "views": 0,
+        "captured_views": 0,
+        "unique_viewers": 0,
+        "watched_seconds": 0,
+        "finishes": 0,
+        "average_watched_seconds": null,
+        "average_percent_watched": null,
+        "completion_rate": null,
+        "play_rate": null
+      }
+    },
+    {
+      "period": "2026-11-02",
+      "first_day": "2026-11-02",
+      "last_day": "2026-11-08",
+      "metrics": {
+        "impressions": 0,
+        "views": 0,
+        "captured_views": 0,
+        "unique_viewers": 0,
+        "watched_seconds": 0,
+        "finishes": 0,
+        "average_watched_seconds": null,
+        "average_percent_watched": null,
+        "completion_rate": null,
+        "play_rate": null
+      }
+    },
+    {
+      "period": "2026-11-09",
+      "first_day": "2026-11-09",
+      "last_day": "2026-11-12",
+      "metrics": {
+        "impressions": 660,
+        "views": 226,
+        "captured_views": 150,
+        "unique_viewers": 101,
+        "watched_seconds": 18000,
+        "finishes": 60,
+        "average_watched_seconds": 120,
+        "average_percent_watched": 58.14,
+        "completion_rate": 40.0,
+        "play_rate": 34.24
+      }
+    }
+  ],
+  "total": {
+    "impressions": 1200,
+    "views": 420,
+    "captured_views": 300,
+    "unique_viewers": 180,
+    "watched_seconds": 36000,
+    "finishes": 120,
+    "average_watched_seconds": 120,
+    "average_percent_watched": 58.14,
+    "completion_rate": 40.0,
+    "play_rate": 35.0
+  }
+}

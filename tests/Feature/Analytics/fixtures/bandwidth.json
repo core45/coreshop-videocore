@@ -1,0 +1,35 @@
+{
+  "range": {
+    "preset": "custom",
+    "from": "2026-10-01",
+    "to": "2026-11-12",
+    "days": 43,
+    "adjusted": true
+  },
+  "video_id": null,
+  "coverage": {
+    "capture_started_on": "2026-10-15",
+    "starts_before_capture": true,
+    "unique_viewers_from": "2026-09-01",
+    "unique_viewers_partial": false,
+    "updated_at": "2026-11-22T13:55:00Z"
+  },
+  "by": "month",
+  "data": [
+    {
+      "period": "2026-10",
+      "first_day": "2026-10-01",
+      "last_day": "2026-10-31",
+      "transfer_bytes": 1073741824,
+      "partial": false
+    },
+    {
+      "period": "2026-11",
+      "first_day": "2026-11-01",
+      "last_day": "2026-11-12",
+      "transfer_bytes": 5368709120,
+      "partial": true
+    }
+  ],
+  "total_transfer_bytes": 6442450944
+}
