@@ -3,17 +3,23 @@
 declare(strict_types=1);
 
 use Core45\VideoCore\Contracts\LessonAccess;
+use Core45\VideoCore\Doctor\CheckResult;
 use Core45\VideoCore\Doctor\Checks\DripReleaseCheck;
+use Core45\VideoCore\Doctor\Checks\LessonAccessCheck;
 use Core45\VideoCore\Doctor\CheckStatus;
 use Core45\VideoCore\Doctor\DoctorContext;
+use Core45\VideoCore\Host\ContentCatalogue;
 use Core45\VideoCore\Player\LessonSubject;
 use Core45\VideoCore\Player\LessonSubjectType;
 use Core45\VideoCore\Tests\Fixtures\FakeReleaseService;
 use Core45\VideoCore\Tests\Fixtures\Models\User;
 use Core45\VideoCore\Tests\Fixtures\Models\WebinarPart;
 use Core45\VideoCore\Tests\Fixtures\Shop;
+use Core45\VideoCore\Tests\Fixtures\SubclassedWebinarPart;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 function allows(User $user, Model $subject): bool
 {
@@ -63,13 +69,147 @@ it('refuses an enrolment whose access was denied', function (): void {
         ->and(allows($user, $part))->toBeFalse();
 });
 
-it('ignores the denied column when the shop has none', function (): void {
+function lessonAccessDoctor(): CheckResult
+{
+    return resolve(LessonAccessCheck::class)->run(resolve(DoctorContext::class));
+}
+
+it('refuses every enrolment when the configured denied column is missing, and the doctor fails', function (): void {
     config(['videocore.lesson_access.enrolment.denied_column' => 'no_such_column']);
     $user = Shop::customer();
     $webinar = Shop::webinar();
-    Shop::enrol($user, $webinar, accessDenied: true);
+    Shop::enrol($user, $webinar);
 
-    expect(allows($user, $webinar))->toBeTrue();
+    expect(allows($user, $webinar))->toBeFalse()
+        ->and(lessonAccessDoctor()->status)->toBe(CheckStatus::Fail)
+        ->and(lessonAccessDoctor()->detail)->toContain('no_such_column');
+});
+
+it('skips the denied check only when the shop sets it to null on a table without that column', function (): void {
+    Schema::table('user_webinar', function (Blueprint $table): void {
+        $table->dropColumn('access_denied');
+    });
+    config(['videocore.lesson_access.enrolment.denied_column' => null]);
+    $user = Shop::customer();
+    $webinar = Shop::webinar();
+    DB::table('user_webinar')->insert(['user_id' => $user->id, 'webinar_id' => $webinar->id]);
+
+    expect(allows($user, $webinar))->toBeTrue()
+        ->and(lessonAccessDoctor()->status)->toBe(CheckStatus::Ok)
+        ->and(lessonAccessDoctor()->detail)->toContain('denied column off');
+});
+
+it('enforces active, denied and drip when a published config defines only lesson_access.enrolment', function (): void {
+    // A published config file is merged one level deep, so this replaces the whole lesson_access array.
+    config(['videocore.lesson_access' => ['enrolment' => ['table' => 'user_webinar']]]);
+    Shop::addDripColumn();
+    $user = Shop::customer();
+    $denied = Shop::customer();
+    $webinar = Shop::webinar();
+    $inactive = Shop::part($webinar, active: false);
+    $part = Shop::part($webinar);
+    Shop::enrol($user, $webinar);
+    Shop::enrol($denied, $webinar, accessDenied: true);
+
+    expect(allows($user, $webinar))->toBeTrue()
+        ->and(allows($user, $inactive))->toBeFalse()
+        ->and(allows($user, Shop::element($part, active: false)))->toBeFalse()
+        ->and(allows($denied, $webinar))->toBeFalse()
+        ->and(allows($user, $part))->toBeFalse()
+        ->and(allows($user, Shop::element($part)))->toBeFalse();
+
+    config(['videocore.lesson_access.release_service' => FakeReleaseService::class]);
+    FakeReleaseService::$unlocked = [$user->id => [$part->id]];
+
+    expect(allows($user, $part))->toBeTrue()
+        ->and(allows($user, $inactive))->toBeFalse()
+        ->and(allows($denied, $part))->toBeFalse();
+});
+
+it('reports the effective settings, defaults included, in the doctor', function (): void {
+    config(['videocore.lesson_access' => []]);
+
+    $result = lessonAccessDoctor();
+
+    expect($result->status)->toBe(CheckStatus::Ok)
+        ->and($result->detail)->toContain('enrolment user_webinar(user_id, webinar_id)')
+        ->toContain('denied column access_denied')
+        ->toContain('webinar_part_element=active')
+        ->toContain('drip column webinar_release_step_id')
+        ->toContain('release service auto');
+});
+
+it('fails the doctor when a check is switched off while its column exists', function (string $key, ?Closure $arrange, string $needle): void {
+    $arrange?->__invoke();
+    config(['videocore.lesson_access.'.$key => null]);
+
+    $result = lessonAccessDoctor();
+
+    expect($result->status)->toBe(CheckStatus::Fail)
+        ->and($result->detail)->toContain($needle);
+})->with([
+    'denied column' => ['enrolment.denied_column', null, 'access_denied'],
+    'active column of the part' => ['active_columns.webinar_part', null, 'active_columns.webinar_part'],
+    'drip column' => ['release_column', fn () => Shop::addDripColumn(), 'webinar_release_step_id'],
+]);
+
+it('refuses everything on an unusable setting and the doctor names it', function (): void {
+    config(['videocore.lesson_access.active_columns.webinar' => '']);
+    $user = Shop::customer();
+    $webinar = Shop::webinar();
+    Shop::enrol($user, $webinar);
+
+    expect(allows($user, $webinar))->toBeFalse()
+        ->and(lessonAccessDoctor()->status)->toBe(CheckStatus::Fail)
+        ->and(lessonAccessDoctor()->detail)->toContain('active_columns.webinar');
+});
+
+it('fails the doctor when an active column is configured but missing', function (): void {
+    config(['videocore.lesson_access.active_columns.webinar' => 'published']);
+
+    expect(lessonAccessDoctor()->status)->toBe(CheckStatus::Fail)
+        ->and(lessonAccessDoctor()->detail)->toContain('published');
+});
+
+describe('lesson catalogue', function (): void {
+    it('refuses every lesson subject and fails the doctor when the chain is not element, part, webinar', function (array $override, string $needle): void {
+        $user = Shop::customer();
+        $webinar = Shop::webinar();
+        $part = Shop::part($webinar);
+        $element = Shop::element($part);
+        Shop::enrol($user, $webinar);
+        config($override);
+
+        $result = lessonAccessDoctor();
+
+        $access = resolve(LessonAccess::class);
+
+        expect($access->allows($user, new LessonSubject(LessonSubjectType::Webinar, $webinar->id)))->toBeFalse()
+            ->and($access->allows($user, new LessonSubject(LessonSubjectType::Part, $part->id)))->toBeFalse()
+            ->and($access->allows($user, new LessonSubject(LessonSubjectType::Element, $element->id)))->toBeFalse()
+            ->and($result->status)->toBe(CheckStatus::Fail)
+            ->and($result->detail)->toContain($needle);
+    })->with([
+        'element hangs on the webinar' => [['videocore.content.webinar_part_element.parent' => 'webinar', 'videocore.content.webinar_part_element.parent_key' => 'webinar_part_id'], 'webinar_part_element.parent'],
+        'part without a parent' => [['videocore.content.webinar_part.parent' => null], 'webinar_part.parent'],
+        'part without a parent key' => [['videocore.content.webinar_part.parent_key' => null], 'parent_key'],
+        'webinar with a parent' => [['videocore.content.webinar.parent' => 'webinar_part'], 'webinar.parent'],
+        'part switched off under an element' => [['videocore.content.webinar_part' => null], 'its parent type webinar_part'],
+        'one class for two types' => [['videocore.content.webinar_part_element.model' => WebinarPart::class], 'must be distinct'],
+        'a subclass' => [['videocore.content.webinar_part_element.model' => SubclassedWebinarPart::class], 'must be distinct'],
+        'webinar model missing under existing part' => [['videocore.content.webinar.model' => 'App\\Missing\\Webinar'], 'the model of webinar does not'],
+    ]);
+
+    it('keeps the catalogue valid with the element type switched off', function (): void {
+        $user = Shop::customer();
+        $webinar = Shop::webinar();
+        Shop::enrol($user, $webinar);
+        config(['videocore.content.webinar_part_element' => null]);
+
+        expect(ContentCatalogue::lessonProblems())->toBe([])
+            ->and(allows($user, $webinar))->toBeTrue()
+            ->and(allows($user, Shop::part($webinar)))->toBeTrue();
+    });
 });
 
 it('refuses an inactive webinar and everything in it', function (): void {

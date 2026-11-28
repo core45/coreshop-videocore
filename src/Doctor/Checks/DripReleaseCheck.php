@@ -8,6 +8,7 @@ use Core45\VideoCore\Doctor\Check;
 use Core45\VideoCore\Doctor\CheckOrder;
 use Core45\VideoCore\Doctor\CheckResult;
 use Core45\VideoCore\Doctor\DoctorContext;
+use Core45\VideoCore\Host\LessonAccessSettings;
 use Core45\VideoCore\Host\ReleaseServiceResolver;
 use Throwable;
 
@@ -38,7 +39,7 @@ final readonly class DripReleaseCheck implements Check
         $unusable = $this->releases->unusableConfiguredClass();
 
         if ($hasColumn && $service === null) {
-            return CheckResult::fail('the part table has the drip column '.config('videocore.lesson_access.release_column').' but no release service resolves, so every lesson part and element is refused; set videocore.lesson_access.release_service'.($unusable !== null ? ' ('.$unusable.' cannot be used)' : ''));
+            return CheckResult::fail('the part table has the drip column '.LessonAccessSettings::current()->releaseColumn().' but no release service resolves, so every lesson part and element is refused; set videocore.lesson_access.release_service'.($unusable !== null ? ' ('.$unusable.' cannot be used)' : ''));
         }
 
         if ($unusable !== null) {

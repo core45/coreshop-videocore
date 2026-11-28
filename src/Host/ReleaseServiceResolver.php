@@ -10,9 +10,10 @@ use Illuminate\Database\Eloquent\Model;
 use Throwable;
 
 /**
- * Finds the shop's drip release service (`videocore.lesson_access.release_service`): `auto` takes the first
- * class of `release_service_candidates` that exists and has an `isUnlocked` method, a class name names it,
- * null switches drip off. Also tells whether the shop's part table has the drip column, because a shop with
+ * Finds the shop's drip release service (`videocore.lesson_access.release_service`, read through
+ * {@see LessonAccessSettings}, so a missing key means `auto`): `auto` takes the first class of
+ * `release_service_candidates` that exists and has an `isUnlocked` method, a class name names it, an
+ * explicit null switches the service off. Also tells whether the shop's part table has the drip column, because a shop with
  * that column and no resolvable service must refuse every part (fail closed).
  */
 final readonly class ReleaseServiceResolver
@@ -48,11 +49,11 @@ final readonly class ReleaseServiceResolver
      */
     public function serviceClass(): ?string
     {
-        $configured = config('videocore.lesson_access.release_service', 'auto');
+        $configured = LessonAccessSettings::current()->releaseService();
 
         if ($configured === 'auto') {
-            foreach ((array) config('videocore.lesson_access.release_service_candidates', []) as $candidate) {
-                if (is_string($candidate) && $this->isUsable($candidate)) {
+            foreach (LessonAccessSettings::current()->releaseServiceCandidates() as $candidate) {
+                if ($this->isUsable($candidate)) {
                     return $candidate;
                 }
             }
@@ -60,7 +61,7 @@ final readonly class ReleaseServiceResolver
             return null;
         }
 
-        return is_string($configured) && $this->isUsable($configured) ? $configured : null;
+        return $configured !== null && $this->isUsable($configured) ? $configured : null;
     }
 
     /**
@@ -68,21 +69,29 @@ final readonly class ReleaseServiceResolver
      */
     public function unusableConfiguredClass(): ?string
     {
-        $configured = config('videocore.lesson_access.release_service', 'auto');
+        $configured = LessonAccessSettings::current()->releaseService();
 
-        return is_string($configured) && $configured !== 'auto' && $configured !== '' && ! $this->isUsable($configured) ? $configured : null;
+        return $configured !== null && $configured !== 'auto' && ! $this->isUsable($configured) ? $configured : null;
     }
 
     /**
-     * Whether the part table has `videocore.lesson_access.release_column`. False when the column setting is
-     * null, the part type is switched off or its model does not exist.
+     * Whether the part table has `videocore.lesson_access.release_column` (default `webinar_release_step_id`).
+     * False when the column setting is explicitly null, the part type is switched off or its model does not
+     * exist.
      */
     public function dripColumnExists(): bool
     {
-        $column = config('videocore.lesson_access.release_column');
+        return $this->partTableHasColumn(LessonAccessSettings::current()->releaseColumn());
+    }
+
+    /**
+     * Whether the part table has the given column; false for null or when there is no part model.
+     */
+    public function partTableHasColumn(?string $column): bool
+    {
         $class = ContentType::WebinarPart->modelClass();
 
-        if (! is_string($column) || $column === '' || $class === null) {
+        if ($column === null || $class === null) {
             return false;
         }
 

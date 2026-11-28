@@ -7,6 +7,7 @@ namespace Core45\VideoCore\Host;
 use Core45\VideoCore\Library\ContentType;
 use Illuminate\Database\Eloquent\Model;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * Reads the content catalogue `videocore.content`: one entry per content type that stores a video URL in a
@@ -70,6 +71,98 @@ final class ContentCatalogue
             parentKey: $string('parent_key', false),
             localeColumn: $string('locale_column', false) ?? 'locale',
         );
+    }
+
+    /**
+     * The parent each lesson type must have: the lesson access rule walks exactly element -> part -> webinar.
+     */
+    public const array LESSON_PARENTS = [
+        'webinar' => null,
+        'webinar_part' => 'webinar',
+        'webinar_part_element' => 'webinar_part',
+    ];
+
+    /**
+     * What is wrong with the lesson part of the catalogue; an empty list when it is usable. Checked by the
+     * default lesson access rule on every call (any problem refuses every lesson subject) and by
+     * videocore:doctor (any problem fails). Rules, for every lesson type that is switched on:
+     *
+     * - the entry is well formed;
+     * - its parent is exactly the one of {@see LESSON_PARENTS}, with a parent key, and that parent type is
+     *   switched on too (a webinar has no parent);
+     * - when its model exists, its parent's model exists too;
+     * - the existing lesson model classes are distinct and none is a subclass of another, so a model is
+     *   never taken for the wrong lesson type.
+     *
+     * A shop with all three lesson types switched off has no lessons, which is valid.
+     *
+     * @return list<string>
+     */
+    public static function lessonProblems(): array
+    {
+        $problems = [];
+        $definitions = [];
+
+        foreach (self::LESSON_PARENTS as $key => $parent) {
+            $type = ContentType::from($key);
+
+            try {
+                $definitions[$key] = self::definition($type);
+            } catch (Throwable $exception) {
+                $problems[] = $exception->getMessage();
+                $definitions[$key] = null;
+            }
+        }
+
+        foreach (self::LESSON_PARENTS as $key => $expectedParent) {
+            $definition = $definitions[$key];
+
+            if ($definition === null) {
+                continue;
+            }
+
+            if ($definition->parent !== $expectedParent) {
+                $problems[] = "videocore.content.{$key}.parent must be ".($expectedParent === null ? 'null' : '"'.$expectedParent.'"').'.';
+
+                continue;
+            }
+
+            if ($expectedParent === null) {
+                continue;
+            }
+
+            if ($definition->parentKey === null) {
+                $problems[] = "videocore.content.{$key}.parent_key must name the column that holds the {$expectedParent} id.";
+            }
+
+            $parentDefinition = $definitions[$expectedParent] ?? null;
+
+            if ($parentDefinition === null) {
+                $problems[] = "videocore.content.{$key} is switched on but its parent type {$expectedParent} is not.";
+            } elseif ($definition->existingModelClass() !== null && $parentDefinition->existingModelClass() === null) {
+                $problems[] = "the model of videocore.content.{$key} exists but the model of {$expectedParent} does not.";
+            }
+        }
+
+        $classes = [];
+
+        foreach ($definitions as $key => $definition) {
+            $class = $definition?->existingModelClass();
+
+            if ($class !== null) {
+                $classes[$key] = $class;
+            }
+        }
+
+        foreach ($classes as $key => $class) {
+            foreach ($classes as $otherKey => $otherClass) {
+                if ($key < $otherKey && (is_a($class, $otherClass, true) || is_a($otherClass, $class, true))) {
+                    $problems[] = "the lesson models of videocore.content.{$key} ({$class}) and {$otherKey} ({$otherClass}) must be distinct classes, neither a subclass of the other.";
+                }
+            }
+        }
+
+        return $problems;
     }
 
     /**

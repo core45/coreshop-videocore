@@ -14,13 +14,17 @@ use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 /**
- * The default lesson access rule (`videocore.lesson_access`). Refuses unless every one of these holds:
+ * The default lesson access rule (`videocore.lesson_access`, read through {@see LessonAccessSettings}, so a
+ * missing key means its default and only an explicit null switches a check off). Refuses unless every one
+ * of these holds:
  *
- * 1. the subject resolves, and so does its whole chain (an element's part, a part's webinar);
- * 2. the subject, its part and its webinar are active (`active_columns`; null disables a check);
- * 3. an enrolment row links the user to the webinar and is not denied (`enrolment.denied_column`, checked
- *    only when that column exists);
- * 4. drip release: when a release service resolves, the part (for an element: its part) is unlocked for
+ * 1. the settings and the lesson part of the content catalogue are valid
+ *    ({@see LessonAccessSettings::problems()}, {@see ContentCatalogue::lessonProblems()});
+ * 2. the subject resolves, and so does its whole chain (an element's part, a part's webinar);
+ * 3. the subject, its part and its webinar are active (`active_columns`);
+ * 4. an enrolment row links the user to the webinar and is not denied (`enrolment.denied_column`; a denied
+ *    column that is configured but missing from the table refuses);
+ * 5. drip release: when a release service resolves, the part (for an element: its part) is unlocked for
  *    the user, asked with the user model and the part model; when the part table has the drip column but no
  *    service resolves, parts and elements are refused.
  *
@@ -28,8 +32,6 @@ use Throwable;
  */
 final class DefaultLessonAccess implements LessonAccess
 {
-    private const int MAX_DEPTH = 3;
-
     public function __construct(private readonly ReleaseServiceResolver $releases) {}
 
     public function allows(Authenticatable $user, LessonSubject $subject): bool
@@ -45,6 +47,12 @@ final class DefaultLessonAccess implements LessonAccess
 
     private function check(Authenticatable $user, LessonSubject $subject): bool
     {
+        $settings = LessonAccessSettings::current();
+
+        if ($settings->problems() !== [] || ContentCatalogue::lessonProblems() !== []) {
+            return false;
+        }
+
         $userId = $user->getAuthIdentifier();
         $model = $subject->model();
 
@@ -52,31 +60,37 @@ final class DefaultLessonAccess implements LessonAccess
             return false;
         }
 
-        $chain = $this->chain($subject->type->contentType(), $model);
+        $type = $subject->type->contentType();
+        $chain = $this->chain($type, $model);
 
         if ($chain === null) {
             return false;
         }
 
-        foreach ($chain as $type => $item) {
-            if (! $this->isActive($type, $item)) {
+        foreach ($chain as $chainType => $item) {
+            if (! $this->isActive($settings, $chainType, $item)) {
                 return false;
             }
         }
 
         $webinarId = $chain[ContentType::Webinar->value]->getKey();
 
-        if ((! is_int($webinarId) && ! is_string($webinarId)) || ! $this->isEnrolled($userId, $webinarId)) {
+        if ((! is_int($webinarId) && ! is_string($webinarId)) || ! $this->isEnrolled($settings, $userId, $webinarId)) {
             return false;
+        }
+
+        if ($type === ContentType::Webinar) {
+            return true;
         }
 
         $part = $chain[ContentType::WebinarPart->value] ?? null;
 
-        return $part === null || $this->isReleased($user, $part);
+        return $part !== null && $this->isReleased($user, $part);
     }
 
     /**
      * The subject and its ancestors keyed by content type, ending at a webinar; null when a link is missing.
+     * Walks the fixed lesson chain element -> part -> webinar.
      *
      * @return array<string, Model>|null
      */
@@ -84,15 +98,12 @@ final class DefaultLessonAccess implements LessonAccess
     {
         $chain = [$type->value => $model];
 
-        for ($depth = 0; $depth < self::MAX_DEPTH; $depth++) {
-            if ($type === ContentType::Webinar) {
-                return $chain;
-            }
-
-            $definition = ContentCatalogue::definition($type);
-            $parentType = $definition?->parent === null ? null : ContentType::tryFrom($definition->parent);
+        while ($type !== ContentType::Webinar) {
+            $parentKey = ContentCatalogue::LESSON_PARENTS[$type->value] ?? null;
+            $parentType = $parentKey === null ? null : ContentType::tryFrom($parentKey);
+            $column = ContentCatalogue::definition($type)?->parentKey;
             $parentClass = $parentType?->modelClass();
-            $parentId = $definition?->parentKey === null ? null : $model->getAttribute($definition->parentKey);
+            $parentId = $column === null ? null : $model->getAttribute($column);
 
             if ($parentType === null || $parentClass === null || ! is_numeric($parentId)) {
                 return null;
@@ -109,35 +120,38 @@ final class DefaultLessonAccess implements LessonAccess
             $model = $parent;
         }
 
-        return $type === ContentType::Webinar ? $chain : null;
+        return $chain;
     }
 
-    private function isActive(string $type, Model $model): bool
+    private function isActive(LessonAccessSettings $settings, string $type, Model $model): bool
     {
-        $column = config('videocore.lesson_access.active_columns.'.$type);
+        $column = $settings->activeColumn($type);
 
         if ($column === null) {
             return true;
         }
 
-        return in_array($model->getAttribute((string) $column), [true, 1, '1'], true);
+        return in_array($model->getAttribute($column), [true, 1, '1'], true);
     }
 
-    private function isEnrolled(int|string $userId, int|string $webinarId): bool
+    private function isEnrolled(LessonAccessSettings $settings, int|string $userId, int|string $webinarId): bool
     {
-        $table = (string) config('videocore.lesson_access.enrolment.table', 'user_webinar');
+        $table = $settings->enrolmentTable();
+        $userKey = $settings->enrolmentUserKey();
+        $webinarKey = $settings->enrolmentWebinarKey();
 
-        if ($table === '' || ! Schema::hasTable($table)) {
+        if ($table === null || $userKey === null || $webinarKey === null || ! Schema::hasTable($table)) {
             return false;
         }
 
-        $query = DB::table($table)
-            ->where((string) config('videocore.lesson_access.enrolment.user_key', 'user_id'), $userId)
-            ->where((string) config('videocore.lesson_access.enrolment.webinar_key', 'webinar_id'), $webinarId);
+        $query = DB::table($table)->where($userKey, $userId)->where($webinarKey, $webinarId);
+        $deniedColumn = $settings->deniedColumn();
 
-        $deniedColumn = config('videocore.lesson_access.enrolment.denied_column');
+        if ($deniedColumn !== null) {
+            if (! Schema::hasColumn($table, $deniedColumn)) {
+                return false;
+            }
 
-        if (is_string($deniedColumn) && $deniedColumn !== '' && Schema::hasColumn($table, $deniedColumn)) {
             $query->where($deniedColumn, false);
         }
 
