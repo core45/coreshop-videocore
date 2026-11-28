@@ -144,16 +144,19 @@ final class SpatieDriver implements PermissionDriver
         return $names;
     }
 
+    /**
+     * Read from spatie's own registrar, so the value is exactly the one spatie itself uses.
+     */
     public static function usesTeams(): bool
     {
-        return config('permission.teams') === true;
+        return resolve(PermissionRegistrar::class)->teams;
     }
 
     private static function teamColumn(): string
     {
-        $column = config('permission.column_names.team_foreign_key', 'team_id');
+        $column = resolve(PermissionRegistrar::class)->teamsKey;
 
-        return is_string($column) && $column !== '' ? $column : 'team_id';
+        return $column !== '' ? $column : 'team_id';
     }
 
     private function findPermission(string $name): ?Permission
