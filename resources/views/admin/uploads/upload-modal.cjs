@@ -102,6 +102,10 @@
     }
 
     root.videoCoreUploadAcceptMessage = videoCoreUploadAcceptMessage;
+    // The Filament upload page (resources/views/filament/upload.cjs) reuses these instead of copying them.
+    root.videoCoreUploadWidgetOrigin = videoCoreUploadWidgetOrigin;
+    root.videoCoreUploadWatchReady = videoCoreUploadWatchReady;
+    root.VIDEOCORE_UPLOAD_READY_TIMEOUT_MS = READY_TIMEOUT_MS;
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = {
