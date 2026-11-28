@@ -1,0 +1,29 @@
+{
+  "account": { "id": "0198c7a2-0000-7000-8000-0000000000ff", "name": "Example Shop" },
+  "api_key": {
+    "id": "0198c7a2-0000-7000-8000-0000000000ee",
+    "name": "Shop production",
+    "abilities": ["account:read", "videos:read", "videos:write", "uploads:create", "analytics:read"],
+    "expires_at": null
+  },
+  "entitlement": { "state": "active" },
+  "uploads_allowed": true,
+  "plan": { "key": "creator", "name": "Creator" },
+  "period": { "starts_at": "2026-11-01T00:00:00Z", "ends_at": "2026-12-01T00:00:00Z" },
+  "storage": {
+    "used_bytes": 44236960972,
+    "limit_bytes": 107374182400,
+    "purchased_bytes": 0,
+    "remaining_bytes": 63137221428,
+    "percent_used": 41,
+    "used_source_bytes": 30000000000,
+    "used_generated_bytes": 14236960972
+  },
+  "transfer": {
+    "used_bytes": 335007449088,
+    "limit_bytes": 1099511627776,
+    "purchased_bytes": 0,
+    "remaining_bytes": 764504178688,
+    "percent_used": 30
+  }
+}

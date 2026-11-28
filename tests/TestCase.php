@@ -12,6 +12,7 @@ use Core45\VideoCore\Tests\Fixtures\Models\Webinar;
 use Core45\VideoCore\Tests\Fixtures\Models\WebinarPart;
 use Core45\VideoCore\Tests\Fixtures\Models\WebinarPartElement;
 use Core45\VideoCore\VideoCoreServiceProvider;
+use Livewire\LivewireServiceProvider;
 use Illuminate\Contracts\Config\Repository;
 use Orchestra\Testbench\TestCase as Orchestra;
 
@@ -29,6 +30,7 @@ abstract class TestCase extends Orchestra
     {
         return [
             TranslatableServiceProvider::class,
+            LivewireServiceProvider::class,
             VideoCoreServiceProvider::class,
         ];
     }
@@ -49,6 +51,7 @@ abstract class TestCase extends Orchestra
         $config->set('translatable.locales', ['pl', 'en']);
         $config->set('translatable.fallback_locale', 'pl');
         $config->set('auth.providers.users.model', User::class);
+        $config->set('view.paths', [__DIR__.'/Fixtures/views', ...(array) $config->get('view.paths', [])]);
 
         $config->set('videocore.admin.driver', 'blade');
         $config->set('videocore.permissions.driver', 'none');

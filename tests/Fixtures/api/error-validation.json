@@ -1,0 +1,6 @@
+{
+  "reason": "validation_failed",
+  "message": "The request is invalid.",
+  "action": null,
+  "errors": { "embed.width": ["Width must be at least 160px."] }
+}
