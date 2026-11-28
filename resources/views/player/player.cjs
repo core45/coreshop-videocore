@@ -2,8 +2,13 @@
  * VideoCore lesson player (protection level 2). Plain JavaScript, no build step. The Blade component
  * <x-videocore::player context="lesson"> inlines this file once per page.
  *
- * The functions before the browser code are pure and are unit-tested under node
- * (tests/Feature/VideoCore/Player/PlayerScriptTest.php). Everything below them needs a browser.
+ * The functions before the browser code are pure and are exported for node. The browser part is tested
+ * under node too, with a minimal DOM shim (tests/js, "composer test:js").
+ *
+ * Delivery: inside a Livewire host the component ships this file through Blade @assets (Livewire injects it
+ * into <head> once per page, also when the first player arrives in a later Livewire update); without Livewire
+ * through @once + @push('scripts'). The script may therefore run before <body> exists: it only binds one
+ * delegated click listener on the document and a MutationObserver, and loading it twice is harmless.
  *
  * The page holds no video id and no URL. A click asks the shop's sign endpoint (which runs the access
  * check) for a signed embed URL and creates the iframe with it. When the player later posts
@@ -250,39 +255,77 @@
         };
     }
 
-    if (typeof document === 'undefined' || root.videoCorePlayerStarted) {
+    if (typeof document === 'undefined' || !document || root.videoCorePlayerStarted) {
         return;
     }
+    // Idempotent: a second copy of this script (a layout push plus a Livewire @assets copy, or a resent
+    // asset) finds the flag and does nothing, so every listener below exists once per window.
     root.videoCorePlayerStarted = true;
 
+    var doc = document;
     var TIMEOUT_MS = 8000;
-    var config = root.videoCorePlayerConfig || {};
-    var messages = config.messages || {};
-    var players = [];
-    var runs = [];
     /** The VideoCore player waits 10 s for a renewal answer (player-renewal.js RENEWAL_TIMEOUT_MS); keep 1.5 s spare. */
     var RENEWAL_BUDGET_MS = 8500;
+    /** Players showing an iframe: {box, iframe, origin, videoId, subject}. Pruned when they leave the page. */
+    var players = [];
+    /** Signing runs in flight: {box, subject, run, abort}. Cancelled when their box leaves or changes subject. */
+    var runs = [];
+
+    /** Read at use time, so a later copy of the config (another include) is honoured. */
+    function config() {
+        return root.videoCorePlayerConfig || {};
+    }
+
+    /** The subject a placeholder stands for, as the server rendered it. */
+    function subjectOf(box) {
+        return {
+            type: box.getAttribute('data-videocore-type'),
+            id: Number(box.getAttribute('data-videocore-id')),
+            locale: box.getAttribute('data-videocore-locale'),
+        };
+    }
+
+    function sameSubject(a, b) {
+        return a.type === b.type && a.id === b.id && a.locale === b.locale;
+    }
+
+    /** True while the box is on the page and still stands for the subject captured when the run started. */
+    function isCurrent(box, subject) {
+        return box.isConnected === true && sameSubject(subjectOf(box), subject);
+    }
+
+    /** A playing player is attached when its box and iframe are on the page and the box kept its subject. */
+    function isAttached(player) {
+        return player.iframe.isConnected === true && player.box.contains(player.iframe) && isCurrent(player.box, player.subject);
+    }
+
+    /** The element that receives the iframe (wire:ignore in the component), or the box itself. */
+    function stageOf(box) {
+        return box.querySelector('[data-videocore-stage]') || box;
+    }
 
     function notice(box, key) {
         var element = box.querySelector('[data-videocore-notice]');
         if (!element) {
             return;
         }
-        var text = messages[key] || messages.unavailable || '';
+        var messages = config().messages || {};
+        var text = key ? messages[key] || messages.unavailable || '' : '';
         element.textContent = text;
         element.hidden = text === '';
     }
 
     function csrfToken() {
-        var meta = document.querySelector('meta[name="csrf-token"]');
+        var meta = doc.querySelector('meta[name="csrf-token"]');
         return meta ? meta.getAttribute('content') || '' : '';
     }
 
     /**
-     * Asks the sign endpoint for the box's subject. Resolves with the parsed signed URL; rejects with a
-     * notice key. Any non-2xx answer, redirect, non-JSON body or malformed URL is a refusal.
+     * Asks the sign endpoint for the subject. Resolves with the parsed signed URL; rejects with a notice key.
+     * Any non-2xx answer, redirect, non-JSON body or malformed URL is a refusal. track(abort) receives a function
+     * that aborts this request, so cancelling the run also stops the network request.
      */
-    function requestSignature(box, maxMs) {
+    function requestSignature(subject, maxMs, track) {
         var controller = typeof AbortController === 'function' ? new AbortController() : null;
         var limit = typeof maxMs === 'number' ? Math.min(TIMEOUT_MS, maxMs) : TIMEOUT_MS;
         var timer = controller ? root.setTimeout(function () { controller.abort(); }, limit) : null;
@@ -297,21 +340,18 @@
                 'X-CSRF-TOKEN': csrfToken(),
                 'X-Requested-With': 'XMLHttpRequest',
             },
-            body: JSON.stringify({
-                type: box.getAttribute('data-videocore-type'),
-                id: Number(box.getAttribute('data-videocore-id')),
-                locale: box.getAttribute('data-videocore-locale'),
-            }),
+            body: JSON.stringify({type: subject.type, id: subject.id, locale: subject.locale}),
         };
         if (controller) {
             options.signal = controller.signal;
+            track(function () { controller.abort(); });
         }
 
         function failure(key, kind, retryAfter) {
             return {key: key, kind: kind, retryAfter: retryAfter || null};
         }
 
-        return root.fetch(config.endpoint, options).then(function (response) {
+        return root.fetch(config().endpoint, options).then(function (response) {
             var status = response.status;
             var retryAfter = response.headers.get('Retry-After');
             var isJson = (response.headers.get('Content-Type') || '').indexOf('application/json') !== -1;
@@ -363,36 +403,61 @@
 
     /**
      * Signs with retries. budgetMs null = silent retries on first play; a number = the renewal budget.
-     * The run is registered so removing the box cancels its timers.
+     * The run is registered with its box and subject, so prune() can cancel it (timers and request).
      */
-    function signWithRetry(box, budgetMs) {
-        var run = videoCorePlayerRunWithRetry(function (maxMs) { return requestSignature(box, maxMs); }, {budgetMs: budgetMs});
-        runs.push({box: box, run: run});
+    function signWithRetry(box, subject, budgetMs) {
+        var entry = {box: box, subject: subject, run: null, abort: null};
+        entry.run = videoCorePlayerRunWithRetry(function (maxMs) {
+            return requestSignature(subject, maxMs, function (abort) { entry.abort = abort; });
+        }, {budgetMs: budgetMs});
+        runs.push(entry);
         function forget() {
-            runs = runs.filter(function (entry) { return entry.run !== run; });
+            runs = runs.filter(function (other) { return other !== entry; });
         }
-        run.promise.then(forget, forget);
-        return run.promise;
+        entry.run.promise.then(forget, forget);
+        return entry.run.promise;
     }
 
-    function cancelDetachedRuns() {
+    function cancelRun(entry) {
+        runs = runs.filter(function (other) { return other !== entry; });
+        entry.run.cancel();
+        if (entry.abort) {
+            entry.abort();
+        }
+    }
+
+    /** Cancels runs whose box left the page or now stands for another subject, and forgets detached players. */
+    function prune() {
         runs.slice().forEach(function (entry) {
-            if (!entry.box.isConnected) {
-                entry.run.cancel();
+            if (!isCurrent(entry.box, entry.subject)) {
+                cancelRun(entry);
             }
         });
+        players = players.filter(isAttached);
+    }
+
+    function isBusy(box) {
+        return runs.some(function (entry) { return entry.box === box; });
     }
 
     function start(box, button) {
-        if (box.getAttribute('data-videocore-busy') === '1') {
+        if (isBusy(box)) {
             return;
         }
-        box.setAttribute('data-videocore-busy', '1');
+        var subject = subjectOf(box);
         button.disabled = true;
         notice(box, 'loading');
 
-        signWithRetry(box, null).then(function (parsed) {
-            var iframe = document.createElement('iframe');
+        signWithRetry(box, subject, null).then(function (parsed) {
+            if (!isCurrent(box, subject)) {
+                // Removed or switched to another subject while signing: this URL is for nothing on the page.
+                if (box.isConnected) {
+                    button.disabled = false;
+                    notice(box, '');
+                }
+                return;
+            }
+            var iframe = doc.createElement('iframe');
             iframe.setAttribute('title', box.getAttribute('data-videocore-title') || '');
             iframe.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture');
             iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
@@ -401,15 +466,14 @@
             iframe.src = parsed.url;
             button.remove();
             notice(box, '');
-            box.appendChild(iframe);
-            players.push({box: box, iframe: iframe, origin: parsed.origin, videoId: parsed.videoId});
+            stageOf(box).appendChild(iframe);
+            players.push({box: box, iframe: iframe, origin: parsed.origin, videoId: parsed.videoId, subject: subject});
         }, function (error) {
-            if (error && error.key === 'cancelled') {
+            if (!box.isConnected) {
                 return;
             }
-            box.removeAttribute('data-videocore-busy');
             button.disabled = false;
-            notice(box, error && error.key);
+            notice(box, error && error.key !== 'cancelled' ? error.key : '');
         });
     }
 
@@ -421,7 +485,10 @@
     }
 
     function renew(player, requestId) {
-        signWithRetry(player.box, RENEWAL_BUDGET_MS).then(function (parsed) {
+        signWithRetry(player.box, player.subject, RENEWAL_BUDGET_MS).then(function (parsed) {
+            if (!isAttached(player)) {
+                return;
+            }
             var answer = videoCorePlayerRenewalFromParsed(parsed, {origin: player.origin, videoId: player.videoId}, requestId);
             if (!answer || !player.iframe.contentWindow) {
                 decline(player, requestId);
@@ -430,7 +497,7 @@
             }
             player.iframe.contentWindow.postMessage(answer, player.origin);
         }, function (error) {
-            if (error && error.key === 'cancelled') {
+            if ((error && error.key === 'cancelled') || !isAttached(player)) {
                 return;
             }
             decline(player, requestId);
@@ -439,6 +506,7 @@
     }
 
     root.addEventListener('message', function (event) {
+        players = players.filter(isAttached);
         for (var index = 0; index < players.length; index++) {
             var player = players[index];
             var request = videoCorePlayerAcceptSignatureRequest(event, {
@@ -453,23 +521,34 @@
         }
     });
 
-    function init() {
-        if (typeof MutationObserver === 'function') {
-            new MutationObserver(cancelDetachedRuns).observe(document.documentElement, {childList: true, subtree: true});
+    // One delegated listener on the document, so a placeholder inserted later (Livewire update or morph,
+    // x-if, any script) plays without re-initialisation. The play control is a real <button>, so Enter and
+    // Space reach this listener as a click too; no separate keyboard handler (it would start twice).
+    doc.addEventListener('click', function (event) {
+        var target = event.target;
+        if (!target || typeof target.closest !== 'function') {
+            return;
         }
-        root.addEventListener('pagehide', function () { runs.slice().forEach(function (entry) { entry.run.cancel(); }); });
-        var boxes = document.querySelectorAll('[data-videocore-player]');
-        Array.prototype.forEach.call(boxes, function (box) {
-            var button = box.querySelector('[data-videocore-play]');
-            if (button) {
-                button.addEventListener('click', function () { start(box, button); });
-            }
+        var button = target.closest('[data-videocore-play]');
+        var box = button ? button.closest('[data-videocore-player]') : null;
+        if (!box) {
+            return;
+        }
+        prune();
+        start(box, button);
+    });
+
+    // The observer is the fast path; every decision above re-checks isConnected anyway, so a fetch that
+    // settles before the observer runs is still ignored.
+    if (typeof MutationObserver === 'function') {
+        new MutationObserver(prune).observe(doc.documentElement || doc, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['data-videocore-type', 'data-videocore-id', 'data-videocore-locale'],
         });
     }
-
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-    } else {
-        init();
-    }
+    root.addEventListener('pagehide', function () {
+        runs.slice().forEach(cancelRun);
+    });
 }(typeof window !== 'undefined' ? window : globalThis));

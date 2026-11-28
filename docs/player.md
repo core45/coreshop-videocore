@@ -6,9 +6,11 @@ endpoint that checks course access and returns a short-lived signed embed URL. T
 binding.
 
 Files: `resources/views/components/player.blade.php` (anonymous component), `src/Player/*` (the logic),
-`resources/views/player/player.cjs` (the script), `src/Http/Controllers/Customer/SignController.php`,
-`routes/customer/player.php`, `resources/lang/{en,pl}/player.php`,
-`src/Doctor/Checks/SigningOriginCheck.php`. Tests are in `tests/Feature/VideoCore/Player/`.
+`resources/views/player/player.cjs` (the script), `resources/views/player/script.blade.php` (config and
+script tags), `resources/views/player/assets.blade.php` (the Livewire `@assets` wrapper),
+`src/Http/Controllers/Customer/SignController.php`, `routes/customer/player.php`,
+`resources/lang/*/player.php`, `src/Doctor/Checks/SigningOriginCheck.php`. The script's browser lifecycle is
+tested in `tests/js/` (`composer test:js`).
 
 ## The two protection levels
 
@@ -54,10 +56,9 @@ endpoint both use this function, so they always agree on the video.
 
 ## What the lesson page does, step by step (level 2)
 
-1. The server renders one placeholder per webinar, part and element video. It pushes the script once per
-   page to the layout's `scripts` stack (`@once` + `@push('scripts')`; `layouts.front` prints it). With
-   the script comes a small config: the sign route (`route('customer.videocore.sign')`) and the translated
-   notices.
+1. The server renders one placeholder per webinar, part and element video. The script comes once per page,
+   with a small config: the sign route (`route('customer.videocore.sign')`) and the translated notices. How it
+   arrives depends on the host (see [Script delivery](#script-delivery)).
 2. The customer clicks the play button (a real `<button>`, so it works with Enter or Space).
 3. The script sends `POST /customer/videocore/sign` with `{type, id, locale}`. It uses `fetch`, the CSRF
    token from the `csrf-token` meta tag and `Accept: application/json`. A redirect, a non-JSON body or no
@@ -92,6 +93,111 @@ endpoint both use this function, so they always agree on the video.
 5. The script creates the iframe with the returned URL. The URL lives only in the iframe's `src`.
 6. On a refusal it shows a translated notice: access ended, session expired, too many attempts,
    "reload the page" (the content changed and is no longer a VideoCore video), or "unavailable".
+
+## Script delivery
+
+The component picks the delivery when it renders, and loading the script twice is harmless (it starts once per
+window).
+
+| Host | Delivery | What the layout needs |
+|------|----------|-----------------------|
+| `livewire/livewire` installed (any page, inside or outside a Livewire component) | Livewire 4 `@assets`: Livewire puts the config and the script into `<head>` once per page. When the first player appears in a later Livewire update, the update carries the script. | Nothing. |
+| No Livewire | `@once` + `@push('scripts')` | The layout prints `@stack('scripts')`. |
+
+The choice is made with `class_exists(Livewire\Livewire::class)` and `@assets` sits in its own partial, so a
+shop without Livewire never compiles that directive. After installing or removing Livewire, run
+`php artisan view:clear`.
+
+The script binds nothing per player. One delegated `click` listener on the document starts any placeholder,
+including one inserted after the page loaded (a Livewire update or morph, `x-if`, any script). The play
+control is a real `<button>`, so Enter and Space reach the same listener. A `MutationObserver` cancels the
+sign request of a placeholder that leaves the page or switches to another subject: its timers stop, the request
+is aborted, and a late answer is ignored. A renewal request is answered only for a player whose box and iframe
+are still on the page. Each of these decisions checks `isConnected` itself as well, so nothing depends on the
+observer running first.
+
+## Lesson players in Livewire shops
+
+The component root carries a `wire:key`. For a lesson it is `videocore-player-{type}-{id}`, from the subject
+only and never from the video. For a public player it is built from a hash of the canonical URL. The element
+that receives the iframe the script creates (`data-videocore-stage`) is `wire:ignore`. As a result:
+
+- a re-render of the same subject (for example "mark as watched") keeps the iframe, the playback and the
+  renewal channel;
+- switching to another subject has another key, so Livewire replaces the player. The old player is pruned,
+  and its pending signature is cancelled.
+
+### The Livewire lesson player (`resources/views/livewire/dashboard/webinar-player.blade.php`)
+
+The shop's `WebinarPlayer` component exposes the current subject. It resolves the subject only inside the
+mounted webinar, like `selectContent()` does:
+
+```php
+use Livewire\Attributes\Computed;
+
+#[Computed]
+public function currentSubject(): Webinar|WebinarPart|WebinarPartElement|null
+{
+    return match ($this->currentType) {
+        'webinar' => $this->webinar,
+        'part' => $this->webinar->parts->find($this->currentId),
+        'element' => $this->webinar->elements->find($this->currentId),
+        default => null,
+    };
+}
+```
+
+In the view, the existing iframe block becomes:
+
+```blade
+@if($currentIframe !== '' && $this->currentSubject !== null)
+    <div wire:key="lesson-{{ $currentType }}-{{ $currentId }}">
+        <x-videocore::player context="lesson" :subject="$this->currentSubject" :title="$currentTitle">
+            <div class="aspect-video rounded-lg overflow-hidden bg-black">
+                <iframe class="w-full h-full"
+                        src="{{ $currentIframe }}"
+                        title="{{ $currentTitle }}"
+                        frameborder="0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowfullscreen></iframe>
+            </div>
+        </x-videocore::player>
+    </div>
+@endif
+```
+
+- Keep the shop's own guard around the component. Some shops call the variable `$playerUrl` (nullable)
+  instead of `$currentIframe`. In that case write `@if($playerUrl !== null && $this->currentSubject !== null)`
+  and `src="{{ $playerUrl }}"`. The shop blanks that variable for drip-locked content, but the component reads
+  the video from the subject. Without the guard, a locked part would render its player.
+- The outer `wire:key` covers the slot (YouTube, Vimeo). The slot has no component root to carry a key, so
+  without it Livewire would morph the old iframe's `src` in place.
+- The slot keeps the shop's markup unchanged, so non-VideoCore videos look as before.
+
+### The webinar page (`resources/views/dashboard/webinars/show.blade.php`)
+
+Shops with drip release also render the webinar's own video outside the Livewire component. Replace that
+iframe in the same way:
+
+```blade
+@if($webinar->iframe)
+    <div class="border-t border-gray-200 p-6">
+        <x-videocore::player context="lesson" :subject="$webinar" :title="$webinar->name">
+            <div class="aspect-video rounded-lg overflow-hidden bg-black">
+                <iframe class="w-full h-full"
+                        src="{{ $webinar->iframe }}"
+                        title="{{ $webinar->name }}"
+                        frameborder="0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowfullscreen></iframe>
+            </div>
+        </x-videocore::player>
+    </div>
+@endif
+```
+
+This page is not a Livewire view, but the script still arrives through `@assets`, once for both players on
+the page.
 
 ## What a signature guarantees, and what it does not
 
@@ -138,9 +244,11 @@ script post `declined: true`, which the contract makes terminal for that player,
 Every retried answer goes through the same URL, origin and video checks. Timers are cleared when the player element is
 removed from the page. Signing locally avoids the shop-wide cap altogether.
 
-The pure parts (message validation, reading `vc_exp`/`vc_sig`/`vc_ip` from the URL, building the answer)
-(and the retry planning, which `PlayerScriptTest` drives with a fake clock) are the first functions in `player.cjs`. `PlayerScriptTest` runs them under node, and skips when node is
-missing.
+The pure parts (message validation, reading `vc_exp`/`vc_sig`/`vc_ip` from the URL, building the answer, and
+the retry planning) are the first functions in `player.cjs`, exported for node. `tests/js/player.test.cjs` runs
+the whole script under node with a small DOM stand-in (`tests/js/dom-shim.cjs`, no dependencies). It covers a
+player inserted after load, a double include, a pending request for a removed or switched player, and renewal
+only for an attached player from the VideoCore origin. Run it with `composer test:js`.
 
 ## Configuration and doctor
 
@@ -201,3 +309,11 @@ webinar, and the developer tools open.
 8. Firefox: repeat step 2. The player must start, which shows that the referrer reaches it.
 9. A public product page with the same level 2 video shows the player's "unavailable" screen and makes
    no sign request.
+10. Livewire lesson player: play a part, then click "mark as watched". The video keeps playing, with no new
+    sign request.
+11. Switch to another part while the first one plays. The old iframe disappears, and the new placeholder
+    plays on click with its own sign request.
+12. Click play, and switch to another part before the video appears (throttle the network in the
+    developer tools). No video of the first part appears in the new player.
+13. Switch between a Vimeo or YouTube lesson and a VideoCore lesson, both ways, several times. Each switch
+    shows the right video.

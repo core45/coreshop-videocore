@@ -67,6 +67,7 @@
     },
     "scripts": {
         "test": "vendor/bin/pest",
+        "test:js": "node --test tests/js/*.test.cjs",
         "stan": "vendor/bin/phpstan analyse",
         "format": "vendor/bin/pint"
     }
