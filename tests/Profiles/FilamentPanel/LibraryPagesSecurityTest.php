@@ -160,6 +160,42 @@ it('saves the details of an own video through the API', function (): void {
         ->and(ownRow()->title)->toBe('Renamed');
 });
 
+it('lists the allowed websites and removes one for a manager', function (): void {
+    $this->actingAs(VideoCoreFixtures::admin());
+    $rule = $this->fake->seedRule($this->own->id, 'https://shop.example');
+
+    Livewire::test(VideoPage::class, ['video' => $this->own->id])
+        ->assertSee('https://shop.example')
+        ->assertActionVisible(TestAction::make('removeRule')->arguments(['rule' => $rule->id]))
+        ->callAction(TestAction::make('removeRule')->arguments(['rule' => $rule->id]))
+        ->assertNotified();
+
+    $this->fake->assertCalled('removeEmbedRule', 1);
+    expect($this->fake->listEmbedRules($this->own->id))->toBe([]);
+});
+
+it('allows another website for a manager', function (): void {
+    $this->actingAs(VideoCoreFixtures::admin());
+
+    Livewire::test(VideoPage::class, ['video' => $this->own->id])
+        ->callAction('addRule', ['origin' => 'https://www.example.com', 'path_mode' => 'prefix', 'path_rule' => '/lessons'])
+        ->assertHasNoActionErrors()
+        ->assertNotified();
+
+    $this->fake->assertCalled('addEmbedRule', 1);
+    expect(array_map(static fn ($rule): string => $rule->origin, $this->fake->listEmbedRules($this->own->id)))->toBe(['https://www.example.com']);
+});
+
+it('refuses a website address with a path before any API call', function (): void {
+    $this->actingAs(VideoCoreFixtures::admin());
+
+    Livewire::test(VideoPage::class, ['video' => $this->own->id])
+        ->callAction('addRule', ['origin' => 'https://www.example.com/lessons', 'path_mode' => 'off'])
+        ->assertHasActionErrors(['origin']);
+
+    $this->fake->assertNotCalled('addEmbedRule');
+});
+
 it('refuses protection while the video is used on public content', function (): void {
     $this->actingAs(VideoCoreFixtures::admin());
     config(['videocore.embed_secret' => str_repeat('s', 64)]);

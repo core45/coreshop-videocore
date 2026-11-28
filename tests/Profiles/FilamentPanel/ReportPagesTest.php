@@ -8,8 +8,10 @@ use Core45\VideoCore\Contracts\VideoCoreApi;
 use Core45\VideoCore\Filament\Pages\AnalyticsPage;
 use Core45\VideoCore\Filament\Pages\ConnectionPage;
 use Core45\VideoCore\Filament\Pages\UploadPage;
+use Core45\VideoCore\Filament\Pages\VideoPage;
 use Core45\VideoCore\Filament\Widgets\AnalyticsChart;
 use Core45\VideoCore\Library\CurrentAccount;
+use Core45\VideoCore\Models\VideoCoreVideo;
 use Core45\VideoCore\Testing\FakeVideoCoreAnalyticsApi;
 use Core45\VideoCore\Testing\FakeVideoCoreApi;
 use Core45\VideoCore\Tests\Feature\VideoCoreFixtures;
@@ -40,6 +42,22 @@ it('renders every analytics section from the analytics API', function (string $s
         ->assertOk()
         ->assertSee(__('videocore::analytics.nav.'.$section));
 })->with(AnalyticsPage::SECTIONS);
+
+it('names the videos of the reports and links the ones in the library to their page', function (): void {
+    $this->actingAs(VideoCoreFixtures::admin(false));
+    [$inLibrary] = $this->analytics->videoIds();
+    VideoCoreVideo::factory()->create(['video_id' => $inLibrary, 'title' => 'Lesson 1']);
+
+    Livewire::test(AnalyticsPage::class)
+        ->assertSee('Lesson 1')
+        ->assertSee(VideoPage::getUrl(['video' => $inLibrary]))
+        ->set('section', 'videos')
+        ->assertSee('Lesson 1')
+        ->assertSee('Lesson 2')
+        ->assertSee(VideoPage::getUrl(['video' => $inLibrary]))
+        ->set('section', 'retention')
+        ->assertSee('Lesson 1');
+});
 
 it('shows the overview tiles and draws the daily chart with Filament\'s chart widget', function (): void {
     $this->actingAs(VideoCoreFixtures::admin(false));
