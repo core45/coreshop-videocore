@@ -70,22 +70,23 @@ abstract class VideoCorePage extends Page
 
     /**
      * Shows the outcome of a shared service call. A refusal or an invalid input halts the action, so its modal
-     * stays open with the message.
+     * stays open with the message. Messages may carry API text (a reason code, 422 field messages) and Filament
+     * renders notification text as HTML, so every message is escaped.
      */
     protected function notifyResult(ActionResult $result, ?Action $action = null): bool
     {
         if ($result->status === ActionStatus::Succeeded) {
-            Notification::make()->success()->title((string) $result->message)->send();
+            Notification::make()->success()->title(e((string) $result->message))->send();
 
             return true;
         }
 
         $messages = array_merge(...array_values($result->errors));
-        $body = $messages === [] ? null : implode(' ', $messages);
+        $body = $messages === [] ? null : e(implode(' ', $messages));
 
         Notification::make()
             ->danger()
-            ->title($result->message ?? (string) __('videocore::videos.errors.validation_failed'))
+            ->title(e($result->message ?? (string) __('videocore::videos.errors.validation_failed')))
             ->body($body)
             ->send();
 
@@ -96,7 +97,7 @@ abstract class VideoCorePage extends Page
 
     protected function refuse(string $message, ?Action $action = null): void
     {
-        Notification::make()->danger()->title($message)->send();
+        Notification::make()->danger()->title(e($message))->send();
 
         $action?->halt();
     }

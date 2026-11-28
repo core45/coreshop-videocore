@@ -13,7 +13,9 @@ use Core45\VideoCore\Exceptions\VideoCoreUnavailable;
 /**
  * Turns an API failure into a specific translated message (contract section 13). Branches on the
  * reason code, never on the server's message. A reason this client has no sentence for gets the
- * generic message plus the code, so the owner can quote it.
+ * generic message plus the code, so the owner can quote it. Only a code of lower-case letters, digits
+ * and underscores is quoted; any other is shown as `unknown`, so the server can never put markup or
+ * prose into the message.
  */
 final class ApiMessages
 {
@@ -49,6 +51,9 @@ final class ApiMessages
         Reason::ServerError => 'server_error',
     ];
 
+    /** A reason code as the contract defines them: lower-case letters, digits and underscores. */
+    private const string REASON_CODE = '/^[a-z0-9_]{1,64}$/';
+
     public static function forException(VideoCoreException $exception): string
     {
         if ($exception instanceof VideoCoreNotConfigured) {
@@ -67,7 +72,7 @@ final class ApiMessages
             }
 
             return __('videocore::videos.errors.generic', [
-                'reason' => $exception->reason,
+                'reason' => preg_match(self::REASON_CODE, $exception->reason) === 1 ? $exception->reason : 'unknown',
                 'status' => $exception->status,
             ]);
         }

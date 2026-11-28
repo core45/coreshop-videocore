@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 use Core45\VideoCore\Contracts\VideoCoreApi;
 use Core45\VideoCore\Enums\VideoState;
+use Core45\VideoCore\Exceptions\VideoCoreApiException;
 use Core45\VideoCore\Filament\Pages\AnalyticsPage;
 use Core45\VideoCore\Filament\Pages\ConnectionPage;
 use Core45\VideoCore\Filament\Pages\UploadPage;
+use Core45\VideoCore\Filament\Pages\VideoCorePage;
 use Core45\VideoCore\Filament\Pages\VideoPage;
 use Core45\VideoCore\Filament\Pages\VideosPage;
 use Core45\VideoCore\Library\CurrentAccount;
@@ -14,9 +16,14 @@ use Core45\VideoCore\Mirror\VideoMirror;
 use Core45\VideoCore\Models\VideoCoreVideo;
 use Core45\VideoCore\Testing\FakeVideoCoreApi;
 use Core45\VideoCore\Tests\Feature\VideoCoreFixtures;
+use Core45\VideoCore\Videos\ActionResult;
 use Core45\VideoCore\Videos\UsedInReference;
 use Core45\VideoCore\Videos\UsedInReferences;
 use Filament\Actions\Testing\TestAction;
+use Filament\Notifications\Livewire\Notifications;
+use Filament\Notifications\Notification;
+use Filament\Notifications\NotificationMailbox;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
@@ -231,4 +238,54 @@ it('answers 404 for an id that is not canonical', function (): void {
     $this->actingAs(VideoCoreFixtures::admin());
 
     Livewire::test(VideoPage::class, ['video' => strtoupper($this->own->id)])->assertNotFound();
+});
+
+/**
+ * The notifications the page sent, as the notifications component would show them.
+ *
+ * @return Collection<string, Notification>
+ */
+function sentNotifications(): Collection
+{
+    app(NotificationMailbox::class)->flush();
+
+    $component = new Notifications;
+    $component->mount();
+    $component->pullNotifications();
+
+    return $component->notifications;
+}
+
+it('shows API field messages escaped in the notification', function (): void {
+    $link = '<a href="https://evil.example">Click here</a>';
+    $failure = new VideoCoreApiException(422, 'validation_failed', 'x', errors: ['title' => [$link]]);
+    $page = new class extends VideoCorePage
+    {
+        public function show(ActionResult $result): bool
+        {
+            return $this->notifyResult($result);
+        }
+    };
+
+    expect($page->show(ActionResult::fromFormFailure($failure, ['title'])))->toBeFalse();
+
+    $notification = sentNotifications()->last();
+
+    expect($notification)->toBeInstanceOf(Notification::class)
+        ->and($notification->getBody())->toBe(e($link))
+        ->and($notification->toHtml())->toContain('&lt;a href')->not->toContain('<a href')->not->toContain('&amp;lt;');
+});
+
+it('shows an unknown API reason as a generic one in the notification', function (): void {
+    $this->actingAs(VideoCoreFixtures::admin());
+
+    $page = Livewire::test(VideosPage::class);
+    $this->fake->failNextWith(new VideoCoreApiException(409, '<a href="https://evil.example">x</a>', 'x'));
+    $page->callAction(TestAction::make('archive')->table(ownRow()));
+
+    $notification = sentNotifications()->last();
+
+    expect($notification)->toBeInstanceOf(Notification::class)
+        ->and($notification->getTitle())->toBe(e(__('videocore::videos.errors.generic', ['reason' => 'unknown', 'status' => 409])))
+        ->and($notification->toHtml())->not->toContain('evil.example');
 });
