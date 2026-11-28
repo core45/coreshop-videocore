@@ -96,8 +96,12 @@ describe('level 1 (no signing)', function (): void {
         expect(PlayerView::make('lesson', null, $part, 'pl')->mode)->toBe(PlayerView::MODE_NONE);
     });
 
-    it('keeps the slot for a value that is not a VideoCore URL', function (): void {
-        $part = Shop::part(Shop::webinar(), 'https://player.vimeo.com/video/1');
+    it('keeps the slot for a value that is not a VideoCore URL, for a customer the rule allows', function (): void {
+        $user = Shop::customer();
+        $webinar = Shop::webinar();
+        $part = Shop::part($webinar, 'https://player.vimeo.com/video/1');
+        Shop::enrol($user, $webinar);
+        $this->actingAs($user);
 
         $view = PlayerView::make('lesson', null, $part, 'pl');
 
@@ -105,6 +109,21 @@ describe('level 1 (no signing)', function (): void {
             ->and($view->type)->toBe('part')
             ->and($view->id)->toBe($part->id);
     });
+
+    it('renders nothing, not even the slot, for a refused viewer of a lesson that is not on VideoCore', function (bool $signedIn): void {
+        $part = Shop::part(Shop::webinar(), 'https://player.vimeo.com/video/1');
+
+        if ($signedIn) {
+            $this->actingAs(Shop::customer());
+        }
+
+        $view = PlayerView::make('lesson', null, $part, 'pl');
+        $html = Blade::render('<x-videocore::player context="lesson" :subject="$subject"><iframe src="https://player.vimeo.com/video/1"></iframe></x-videocore::player>', ['subject' => $part]);
+
+        expect($view->mode)->toBe(PlayerView::MODE_NONE)
+            ->and($html)->not->toContain('vimeo')
+            ->and($html)->not->toContain('iframe');
+    })->with(['guest' => [false], 'not enrolled' => [true]]);
 });
 
 describe('level 2 (signing)', function (): void {

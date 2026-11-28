@@ -21,9 +21,14 @@ use InvalidArgumentException;
  *   (level 1); otherwise a click-to-play placeholder that carries only the subject type, id and locale
  *   (level 2), and the script fetches a signed URL.
  * - lesson, for a viewer the lesson access rule ({@see LessonAccess}) refuses (or a guest): nothing at all
- *   (`none`), at either level. Every lesson mode carries the subject type, id and locale (the Blade root
- *   key is built from them). Never the slot, which in a shop often holds a raw iframe of the same URL.
- * - anything that is not a VideoCore URL: the slot, so the host's own markup keeps working.
+ *   (`none`), at either level and whatever the stored URL is. The rule runs first, before the stored value
+ *   is read, so a refused viewer never gets the slot, which in a shop often holds a raw iframe of the same
+ *   (or of a YouTube or Vimeo) URL. Every lesson mode carries the subject type, id and locale (the Blade root
+ *   key is built from them).
+ * - anything that is not a VideoCore URL: the slot, so the host's own markup keeps working (in lesson
+ *   context only for a viewer the rule allows).
+ *
+ * The context is required: a missing one is a programming error and throws.
  */
 final readonly class PlayerView
 {
@@ -43,8 +48,12 @@ final readonly class PlayerView
         public ?string $locale = null,
     ) {}
 
-    public static function make(string $context, ?string $url, mixed $subject, string $locale): self
+    public static function make(?string $context, ?string $url, mixed $subject, string $locale): self
     {
+        if ($context === null || $context === '') {
+            throw new InvalidArgumentException('<x-videocore::player> needs a context attribute: context="public" or context="lesson".');
+        }
+
         return match ($context) {
             'public' => self::forPublic($url),
             'lesson' => self::forLesson($subject, $locale),
@@ -69,16 +78,16 @@ final readonly class PlayerView
 
         $type = $lessonSubject->type->value;
         $id = $lessonSubject->id;
-        $embedUrl = LessonVideo::parse(LessonVideo::storedValue($subject, $locale));
-
-        if (! $embedUrl instanceof VideoCoreUrl) {
-            return new self(self::MODE_SLOT, type: $type, id: $id, locale: $locale);
-        }
-
         $viewer = auth()->user();
 
         if (! $viewer instanceof Authenticatable || ! resolve(LessonAccess::class)->allows($viewer, $lessonSubject)) {
             return new self(self::MODE_NONE, type: $type, id: $id, locale: $locale);
+        }
+
+        $embedUrl = LessonVideo::parse(LessonVideo::storedValue($subject, $locale));
+
+        if (! $embedUrl instanceof VideoCoreUrl) {
+            return new self(self::MODE_SLOT, type: $type, id: $id, locale: $locale);
         }
 
         if (! resolve(EmbedSigning::class)->isOffered()) {

@@ -95,6 +95,7 @@ it('emits the script once for several players and the page still holds no video 
 
 it('yields the slot for a URL that is not a VideoCore embed, in both contexts', function (): void {
     $webinar = Webinar::query()->findOrFail(PlayerFixtures::webinar('https://player.vimeo.com/video/123'));
+    PlayerFixtures::viewAs($this, $webinar);
 
     $public = (string) $this->blade('<x-videocore::player context="public" :url="$url"><span>host markup</span></x-videocore::player>', ['url' => 'https://www.youtube.com/watch?v=abcdefghijk']);
     $lesson = (string) $this->blade('<x-videocore::player context="lesson" :subject="$webinar"><span>host markup</span></x-videocore::player>', ['webinar' => $webinar]);
@@ -108,5 +109,7 @@ it('refuses an unknown context and a lesson without a host subject', function (s
     expect(fn () => $this->blade($template, ['url' => PlayerFixtures::videoUrl()]))->toThrow(ViewException::class, $message);
 })->with([
     'context' => ['<x-videocore::player context="auto" :url="$url" />', 'must be "public" or "lesson"'],
+    'missing context' => ['<x-videocore::player :url="$url" />', 'needs a context attribute'],
+    'empty context' => ['<x-videocore::player context="" :url="$url" />', 'needs a context attribute'],
     'subject' => ['<x-videocore::player context="lesson" :url="$url" />', 'needs a webinar, webinar part or webinar part element model'],
 ]);

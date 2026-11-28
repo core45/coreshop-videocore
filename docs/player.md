@@ -23,7 +23,8 @@ tested in `tests/js/` (`composer test:js`).
 
 ## Using the component
 
-The caller always chooses the context. The component never guesses it from the URL.
+The caller always chooses the context, and the `context` attribute is required: the component never guesses
+it from the URL, and a missing or empty `context` throws an `InvalidArgumentException` (a programming error).
 
 ```blade
 {{-- products, blog posts, promo pages --}}
@@ -39,15 +40,16 @@ The caller always chooses the context. The component never guesses it from the U
 
 | Context and URL | What is rendered |
 |-----------------|------------------|
-| Not a VideoCore embed URL of `videocore.url` (YouTube, Vimeo, empty, anything else) | Only the slot. The host's markup keeps working. |
+| `lesson`, a viewer the lesson access rule refuses, or a guest | Nothing at all, not even the slot, whatever the stored URL is (VideoCore, YouTube, Vimeo). The rule runs before the URL is read. |
+| Not a VideoCore embed URL of `videocore.url` (YouTube, Vimeo, empty, anything else) | Only the slot. The host's markup keeps working. In `lesson` context only for a viewer the rule allows. |
 | `public` | A plain iframe with the canonical URL (`VideoCoreUrl::canonical()`, no `vc_*`), lazy loaded. It is never signed. A level 2 video on a public page shows the player's own "unavailable" screen. That is intended (fail closed). |
 | `lesson`, no `videocore.embed_secret` | A plain iframe with the canonical URL, not lazy loaded (level 1). |
 | `lesson`, secret set | A click-to-play placeholder. It holds only the subject type (`webinar`, `part`, `element`), its id and the locale. It holds no video id and no URL. |
 
 Every iframe gets `allow="autoplay; fullscreen; picture-in-picture"`,
 `referrerpolicy="no-referrer-when-downgrade"` (the player learns the embedding page from the referrer; never
-`no-referrer`), `allowfullscreen` and a title. `locale` defaults to `app()->getLocale()`. An unknown
-context, or a lesson without a `Webinar`, `WebinarPart` or `WebinarPartElement` subject, throws an
+`no-referrer`), `allowfullscreen` and a title. `locale` defaults to `app()->getLocale()`. A missing or
+unknown context, or a lesson without a `Webinar`, `WebinarPart` or `WebinarPartElement` subject, throws an
 exception: that is a programming error.
 
 The lesson's video is read from the subject's translated `iframe` attribute
