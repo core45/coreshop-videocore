@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
 use Closure;
 use Core45\VideoCore\Analytics\AnalyticsFailure;
 use Core45\VideoCore\Analytics\AnalyticsQuery;
@@ -22,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
  * place where a VideoCoreException becomes an AnalyticsFailure, and the video list of the filter bar
  * (read from the local mirror, never from the API).
  */
-abstract class AnalyticsPageController extends Controller
+abstract class AnalyticsPageController
 {
     protected function authorizeAccess(): void
     {

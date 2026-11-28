@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Videos;
 
-use Core45\VideoCore\Exceptions\VideoCoreApiException;
 use Core45\VideoCore\Exceptions\VideoCoreException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -48,28 +48,29 @@ trait ManagesVideoPage
     }
 
     /**
-     * A 422 `validation_failed` answer mapped onto the form's fields (the `embed.` prefix dropped);
-     * any other refusal becomes the page-level error message.
+     * Turns a shared service's {@see ActionResult} into the page's redirect: success with a status, a refusal
+     * with an error, input the package refused as a validation error of the form's bag, and input the API
+     * refused as field errors with the old input.
      *
-     * @param  list<string>  $fields
+     * @throws ValidationException
      */
-    protected function failedOnForm(string $videoId, string $section, string $bag, VideoCoreException $exception, array $fields): RedirectResponse
+    protected function respond(ActionResult $result, string $videoId, string $section, string $bag, ?string $failureSection = null): RedirectResponse
     {
-        if (! $exception instanceof VideoCoreApiException || ! $exception->is('validation_failed') || $exception->errors === []) {
-            return $this->failed($videoId, $section, $exception);
+        if ($result->status === ActionStatus::Succeeded) {
+            return $this->succeeded($videoId, $section, (string) $result->message);
         }
 
-        $messages = [];
-
-        foreach ($exception->errors as $path => $texts) {
-            $field = str_starts_with($path, 'embed.') ? substr($path, 6) : $path;
-            $messages[in_array($field, $fields, true) ? $field : 'general'][] = $texts[0] ?? ApiMessages::forException($exception);
+        if ($result->status === ActionStatus::Refused) {
+            return $this->refused($videoId, $failureSection ?? $section, (string) $result->message);
         }
 
-        return redirect()->to($this->pageUrl($videoId, $section))
-            ->withErrors($messages, $bag)
-            ->withInput()
-            ->with('videocore_error', __('videocore::videos.errors.validation_failed'));
+        if ($result->isLocalValidation) {
+            throw ValidationException::withMessages($result->errors)->errorBag($bag);
+        }
+
+        $redirect = redirect()->to($this->pageUrl($videoId, $failureSection ?? $section))->withErrors($result->errors, $bag)->withInput();
+
+        return $result->message === null ? $redirect : $redirect->with('videocore_error', $result->message);
     }
 
     protected function libraryUrl(): string

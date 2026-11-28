@@ -17,8 +17,8 @@ Routes (admin group, `web` middleware so CSRF applies, `videocore_manage` checke
 
 | Name | Method and path | Controller |
 |------|-----------------|------------|
-| `admin.videocore.uploads.ticket` | POST `admin/videocore/uploads/ticket` | `UploadTicketController` |
-| `admin.videocore.uploads.completed` | POST `admin/videocore/uploads/completed` | `UploadCompletedController` |
+| `videocore.api.uploads.ticket` | POST `admin/videocore/uploads/ticket` | `UploadTicketController` |
+| `videocore.api.uploads.completed` | POST `admin/videocore/uploads/completed` | `UploadCompletedController` |
 
 ## Flow
 

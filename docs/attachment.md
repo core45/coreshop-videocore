@@ -65,7 +65,7 @@ a failed rule update (show it as a notice; the content is already saved).
 :required="true" :multiline="true" />` renders a normal `<input type="text">` (or `<textarea>` with
 `multiline`) with the same field name, so the form posts exactly as before. For a user with
 `videocore_access` and JavaScript it adds a "Choose from library" button that opens one shared Bootstrap 4
-modal (searchable, paginated list from the mirror via `admin.videocore.picker.search`, with a "Paste a URL"
+modal (searchable, paginated list from the mirror via `videocore.api.picker.search`, with a "Paste a URL"
 tab for YouTube and Vimeo). Rows the context forbids are disabled with the reason. Choosing a video writes
 its canonical embed URL into the field and shows a summary (title, state, link to the video page); a
 VideoCore URL already in the field gets its summary on page load, and a deleted or unknown video a warning.
@@ -73,6 +73,6 @@ VideoCore URL already in the field gets its summary on page load, and a deleted 
 **Without JavaScript** the button stays hidden and the field is the plain input or textarea; the server-side
 summary and warning still render, and the rules above still apply on save.
 
-`admin.videocore.picker.search` (GET JSON, `videocore_access`) takes `q`, `state`, `page`, `context`
+`videocore.api.picker.search` (GET JSON, `videocore_access`) takes `q`, `state`, `page`, `context`
 (`lesson` or `public`) or `video=<id>` for one video. It reads the mirror only and returns no signed URL
-and no poster URL (thumbnails go through `admin.videocore.library.poster`).
+and no poster URL (thumbnails go through `videocore.api.poster`).

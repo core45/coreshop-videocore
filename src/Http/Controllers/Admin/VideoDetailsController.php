@@ -4,23 +4,20 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
-use Core45\VideoCore\Exceptions\VideoCoreException;
+use Core45\VideoCore\Enums\EmbedSizing;
 use Core45\VideoCore\Videos\ManagesVideoPage;
-use Core45\VideoCore\Videos\VideoWorkspace;
+use Core45\VideoCore\Videos\VideoEditor;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 
 /**
- * The "Details" and "Player options" forms. Each sends only the fields of its own section, so a page
- * that went stale never overwrites what another section (or another admin) changed since.
+ * The "Details" and "Player options" forms of the Blade video page, thin wrappers around {@see VideoEditor}.
  */
-final class VideoDetailsController extends Controller
+final class VideoDetailsController
 {
     use ManagesVideoPage;
 
-    public function updateDetails(Request $request, string $video, VideoWorkspace $workspace): RedirectResponse
+    public function updateDetails(Request $request, string $video, VideoEditor $editor): RedirectResponse
     {
         $this->authorizeManage();
 
@@ -29,24 +26,10 @@ final class VideoDetailsController extends Controller
             'description' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        $title = trim($data['title']);
-
-        if ($title === '') {
-            throw ValidationException::withMessages(['title' => __('validation.required', ['attribute' => 'title'])])->errorBag('details');
-        }
-
-        $description = trim((string) ($data['description'] ?? ''));
-
-        try {
-            $workspace->update($video, ['title' => $title, 'description' => $description === '' ? null : $description]);
-        } catch (VideoCoreException $exception) {
-            return $this->failedOnForm($video, 'details', 'details', $exception, ['title', 'description']);
-        }
-
-        return $this->succeeded($video, 'details', __('videocore::videos.saved.details'));
+        return $this->respond($editor->updateDetails($video, (string) $data['title'], isset($data['description']) ? (string) $data['description'] : null), $video, 'details', 'details');
     }
 
-    public function updatePlayer(Request $request, string $video, VideoWorkspace $workspace): RedirectResponse
+    public function updatePlayer(Request $request, string $video, VideoEditor $editor): RedirectResponse
     {
         $this->authorizeManage();
 
@@ -56,19 +39,14 @@ final class VideoDetailsController extends Controller
             'height' => ['required', 'integer', 'between:90,4320'],
         ]);
 
-        try {
-            $workspace->update($video, ['embed' => [
-                'sizing' => $data['sizing'],
-                'width' => (int) $data['width'],
-                'height' => (int) $data['height'],
-                'autoplay' => $request->boolean('autoplay'),
-                'mute' => $request->boolean('mute'),
-                'loop' => $request->boolean('loop'),
-            ]]);
-        } catch (VideoCoreException $exception) {
-            return $this->failedOnForm($video, 'player', 'player', $exception, ['sizing', 'width', 'height']);
-        }
-
-        return $this->succeeded($video, 'player', __('videocore::videos.saved.player'));
+        return $this->respond($editor->updatePlayerOptions(
+            $video,
+            EmbedSizing::from((string) $data['sizing']),
+            (int) $data['width'],
+            (int) $data['height'],
+            $request->boolean('autoplay'),
+            $request->boolean('mute'),
+            $request->boolean('loop'),
+        ), $video, 'player', 'player');
     }
 }

@@ -21,8 +21,8 @@
         </button>
 
         <div id="videocore-upload" data-config="{{ json_encode([
-            'ticketUrl' => route('admin.videocore.uploads.ticket', absolute: false),
-            'completedUrl' => route('admin.videocore.uploads.completed', absolute: false),
+            'ticketUrl' => route('videocore.api.uploads.ticket', absolute: false),
+            'completedUrl' => route('videocore.api.uploads.completed', absolute: false),
             'reasons' => trans('videocore::uploads.reasons'),
             'text' => [
                 'iframeTitle' => __('videocore::uploads.iframe_title'),

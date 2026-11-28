@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
 use Core45\VideoCore\Contracts\VideoCoreApi;
 use Core45\VideoCore\Support\ConnectionStatus;
 use Illuminate\Contracts\View\View;
@@ -12,7 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
-final class ConnectionController extends Controller
+final class ConnectionController
 {
     public function show(VideoCoreApi $api): View
     {

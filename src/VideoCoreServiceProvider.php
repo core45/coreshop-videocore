@@ -4,19 +4,29 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore;
 
+use Core45\VideoCore\Admin\AdminDriver;
 use Core45\VideoCore\Api\VideoCoreAnalyticsClient;
 use Core45\VideoCore\Api\VideoCoreClient;
 use Core45\VideoCore\Console\DoctorCommand;
+use Core45\VideoCore\Contracts\ContentEditUrl;
+use Core45\VideoCore\Contracts\LessonAccess;
 use Core45\VideoCore\Contracts\ModelListener;
 use Core45\VideoCore\Contracts\ScheduledTask;
 use Core45\VideoCore\Contracts\VideoCoreAnalyticsApi;
 use Core45\VideoCore\Contracts\VideoCoreApi;
 use Core45\VideoCore\Doctor\Check;
 use Core45\VideoCore\Doctor\CheckOrder;
+use Core45\VideoCore\Host\BladeContentEditUrl;
+use Core45\VideoCore\Host\DefaultLessonAccess;
+use Core45\VideoCore\Host\FilamentContentEditUrl;
+use Core45\VideoCore\Permissions\PermissionDriver;
+use Core45\VideoCore\Permissions\PermissionDrivers;
 use Core45\VideoCore\Support\ClassDiscovery;
+use Core45\VideoCore\Support\InstalledPackages;
 use Core45\VideoCore\Webhooks\WebhookSettings;
 use Illuminate\Console\Command;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
 use Illuminate\Foundation\Http\Middleware\TrimStrings;
@@ -24,6 +34,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use ReflectionClass;
+use RuntimeException;
 
 /**
  * Registers the VideoCore integration: config, views, translations, migrations, routes, and the
@@ -34,8 +45,9 @@ use ReflectionClass;
  * - scheduled tasks: `src/Schedule/*.php` (ScheduledTask implementations), tagged `videocore.schedule`;
  * - model listeners: `src/Listeners/*.php` (ModelListener implementations), attached to `saved` and
  *   `deleted` of the host models they name;
- * - routes: `routes/admin/*.php` and `routes/customer/*.php` (loaded by routes/admin.php and
- *   routes/customer.php); `routes/webhooks.php` at the top level, outside every group.
+ * - routes: `routes/admin/*.php` (Blade pages, `blade` admin driver only), `routes/endpoints/*.php` (shared
+ *   admin endpoints, `blade` and `filament`), `routes/customer/*.php` (always); `routes/webhooks.php` at the
+ *   top level, outside every group. The admin driver ({@see AdminDriver}) is resolved in boot().
  *
  * Auto-discovered (composer.json extra.laravel.providers), so it registers before the host's own
  * providers and a host overrides a contract by binding it in its own provider.
@@ -61,6 +73,12 @@ final class VideoCoreServiceProvider extends ServiceProvider
     {
         $this->app->bindIf(VideoCoreApi::class, VideoCoreClient::class);
         $this->app->bindIf(VideoCoreAnalyticsApi::class, VideoCoreAnalyticsClient::class);
+        $this->app->singletonIf(InstalledPackages::class);
+        $this->app->bindIf(LessonAccess::class, DefaultLessonAccess::class);
+        $this->app->bindIf(PermissionDriver::class, static fn (Application $app): PermissionDriver => $app->make(PermissionDrivers::class)->resolve());
+        $this->app->bindIf(ContentEditUrl::class, static fn (Application $app): ContentEditUrl => $app->bound(AdminDriver::class) && $app->make(AdminDriver::class) === AdminDriver::Filament
+            ? $app->make(FilamentContentEditUrl::class)
+            : $app->make(BladeContentEditUrl::class));
     }
 
     private function registerDiscoveredServices(): void
@@ -91,12 +109,33 @@ final class VideoCoreServiceProvider extends ServiceProvider
 
         // In boot(), never in booted(): these routes must be registered before the host's web
         // catch-all Route::any('{link}') (routes/web.php), which the routing callback loads later.
-        $this->loadRoutesFrom(self::adminRoutesPath());
+        $driver = AdminDriver::resolve($this->app->make(InstalledPackages::class));
+        $this->app->instance(AdminDriver::class, $driver);
+
+        if ($driver->loadsBladePages()) {
+            $this->ensureBladeDriverCanRun();
+            $this->loadRoutesFrom(self::adminRoutesPath());
+        }
+
+        if ($driver->loadsEndpoints()) {
+            $this->loadRoutesFrom(self::endpointRoutesPath());
+        }
+
         $this->loadRoutesFrom(self::customerRoutesPath());
         $this->loadRoutesFrom(self::webhookRoutesPath());
 
         $this->registerWebhookRequestHandling();
         $this->registerModelListeners();
+    }
+
+    /**
+     * The Blade library table is served by yajra/laravel-datatables-oracle, which the package only suggests.
+     */
+    private function ensureBladeDriverCanRun(): void
+    {
+        if (! $this->app->make(InstalledPackages::class)->hasDataTables()) {
+            throw new RuntimeException('VideoCore: videocore.admin.driver is "blade", but the Blade admin needs yajra/laravel-datatables-oracle. Run composer require yajra/laravel-datatables-oracle, or set VIDEOCORE_ADMIN_DRIVER to filament or none.');
+        }
     }
 
     /**
@@ -176,6 +215,11 @@ final class VideoCoreServiceProvider extends ServiceProvider
     public static function adminRoutesPath(): string
     {
         return __DIR__.'/../routes/admin.php';
+    }
+
+    public static function endpointRoutesPath(): string
+    {
+        return __DIR__.'/../routes/endpoints.php';
     }
 
     public static function customerRoutesPath(): string

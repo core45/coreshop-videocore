@@ -65,7 +65,7 @@ dropped) in a named error bag (`details`, `player`, `rules`); other keys appear 
 
 ## Header and polling
 
-The header shows the poster (through `admin.videocore.library.poster` when that route exists, never a
+The header shows the poster (through `videocore.api.poster` when that route exists, never a
 presigned URL), state badge, failure reason when failed, length, size (`ByteFormatter`), dimensions,
 created and updated times. For `uploading`, `validating`, `queued` and `processing` the page polls
 `admin.videocore.videos.status` (JSON: `state`, `terminal`, `html`) every 5 seconds for at most 5

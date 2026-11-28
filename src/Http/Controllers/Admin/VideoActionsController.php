@@ -4,71 +4,42 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
-use Core45\VideoCore\Api\Reason;
-use Core45\VideoCore\Exceptions\VideoCoreApiException;
-use Core45\VideoCore\Exceptions\VideoCoreException;
+use Core45\VideoCore\Videos\ActionStatus;
 use Core45\VideoCore\Videos\ManagesVideoPage;
-use Core45\VideoCore\Videos\VideoWorkspace;
+use Core45\VideoCore\Videos\VideoLifecycle;
 use Illuminate\Http\RedirectResponse;
 
 /**
- * The danger zone: reprocess a failed video, archive, delete. A retry after a lost answer
- * (`already_archived`, `already_deleted`) counts as success (contract section 14).
+ * The danger zone of the Blade video page, thin wrappers around {@see VideoLifecycle}.
  */
-final class VideoActionsController extends Controller
+final class VideoActionsController
 {
     use ManagesVideoPage;
 
-    public function reprocess(string $video, VideoWorkspace $workspace): RedirectResponse
+    public function reprocess(string $video, VideoLifecycle $lifecycle): RedirectResponse
     {
         $this->authorizeManage();
 
-        try {
-            $workspace->reprocess($video);
-        } catch (VideoCoreException $exception) {
-            return $this->failed($video, 'danger', $exception);
-        }
-
-        return $this->succeeded($video, 'status', __('videocore::videos.saved.reprocess'));
+        return $this->respond($lifecycle->reprocess($video), $video, 'status', 'danger', 'danger');
     }
 
-    public function archive(string $video, VideoWorkspace $workspace): RedirectResponse
+    public function archive(string $video, VideoLifecycle $lifecycle): RedirectResponse
     {
         $this->authorizeManage();
 
-        try {
-            $workspace->archive($video);
-        } catch (VideoCoreException $exception) {
-            if (! $this->isAlready($exception, Reason::AlreadyArchived)) {
-                return $this->failed($video, 'danger', $exception);
-            }
-
-            $workspace->refresh($video);
-        }
-
-        return $this->succeeded($video, 'status', __('videocore::videos.saved.archive'));
+        return $this->respond($lifecycle->archive($video), $video, 'status', 'danger', 'danger');
     }
 
-    public function destroy(string $video, VideoWorkspace $workspace): RedirectResponse
+    public function destroy(string $video, VideoLifecycle $lifecycle): RedirectResponse
     {
         $this->authorizeManage();
 
-        try {
-            $workspace->delete($video);
-        } catch (VideoCoreException $exception) {
-            if (! $this->isAlready($exception, Reason::AlreadyDeleted)) {
-                return $this->failed($video, 'danger', $exception);
-            }
+        $result = $lifecycle->delete($video);
 
-            $workspace->refresh($video);
+        if ($result->status !== ActionStatus::Succeeded) {
+            return $this->respond($result, $video, 'danger', 'danger');
         }
 
-        return redirect()->to($this->libraryUrl())->with('videocore_status', __('videocore::videos.saved.delete'));
-    }
-
-    private function isAlready(VideoCoreException $exception, string $reason): bool
-    {
-        return $exception instanceof VideoCoreApiException && $exception->is($reason);
+        return redirect()->to($this->libraryUrl())->with('videocore_status', (string) $result->message);
     }
 }

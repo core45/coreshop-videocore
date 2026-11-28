@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
 use Core45\VideoCore\Sync\RunSyncJob;
 use Core45\VideoCore\Sync\SyncMode;
 use Core45\VideoCore\Sync\SyncOutcome;
@@ -13,7 +12,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
-final class SyncController extends Controller
+final class SyncController
 {
     /**
      * "Sync now": an incremental sync on the queue when the host has a real queue, otherwise right

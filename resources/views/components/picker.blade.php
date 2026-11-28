@@ -17,7 +17,7 @@
     $pickerErrorKey = trim(str_replace(['[', ']'], ['.', ''], (string) $name), '.');
     $pickerHasError = isset($errors) && $errors->has($pickerErrorKey);
     $pickerErrorId = $pickerId.'-error';
-    $pickerAvailable = \Illuminate\Support\Facades\Route::has('admin.videocore.picker.search') && \Illuminate\Support\Facades\Gate::allows((string) config('videocore.permissions.access'));
+    $pickerAvailable = \Illuminate\Support\Facades\Route::has('videocore.api.picker.search') && \Illuminate\Support\Facades\Gate::allows((string) config('videocore.permissions.access'));
 @endphp
 <div class="videocore-picker" data-videocore-picker data-context="{{ $pickerContext }}" data-field="#{{ $pickerId }}">
     @if($label)

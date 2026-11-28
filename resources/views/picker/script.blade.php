@@ -1,6 +1,6 @@
 {{-- The one script shared by every picker on the page. It waits for DOMContentLoaded because jQuery loads at the end of the admin layout. --}}
 <script type="application/json" id="videocore-picker-config">{!! json_encode([
-    'searchUrl' => route('admin.videocore.picker.search', absolute: false),
+    'searchUrl' => route('videocore.api.picker.search', absolute: false),
     'badgeClasses' => collect(\Core45\VideoCore\Enums\VideoState::cases())->mapWithKeys(fn (\Core45\VideoCore\Enums\VideoState $state): array => [$state->value => $state->badgeClass()])->all(),
     'text' => [
         'select' => __('videocore::picker.select'),

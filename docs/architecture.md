@@ -95,11 +95,11 @@ Files under `docs/` (reviews excluded):
 
 - Library index includes `videocore::admin.sync.status` and `videocore::admin.uploads.button`.
 - Row links and the upload-completed redirect use `admin.videocore.library.show` (parameter `video`, the VideoCore video id).
-- The poster is `admin.videocore.library.poster` (parameter `video`); no poster URL is ever stored.
+- The poster is `videocore.api.poster` (parameter `video`); no poster URL is ever stored.
 - The detail page includes `videocore::admin.library.used-in` and `videocore::admin.analytics.video-summary` (`videoId`).
 - `Videos\UsedInReferences` calls `Library\UsedInScanner::forVideo()`.
 - The analytics controllers and `VideoSummaryLoader` resolve `VideoCoreAnalyticsApi` from the container (bound by default to the real client, replaced by the fake in tests).
-- The picker search is `admin.videocore.picker.search`; the customer sign endpoint is `customer.videocore.sign` (`POST customer/videocore/sign`).
+- The picker search is `videocore.api.picker.search`; the customer sign endpoint is `customer.videocore.sign` (`POST customer/videocore/sign`).
 - Host forms use `<x-videocore::picker>`; host views use `<x-videocore::player>` (anonymous components, the `videocore` view namespace).
 - `tests/Feature/VideoCore/Integration/AreaSeamsTest.php` guards all of the above.
 

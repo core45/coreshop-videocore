@@ -12,6 +12,9 @@ use Core45\VideoCore\Enums\VideoState;
 use Core45\VideoCore\Library\CurrentAccount;
 use Core45\VideoCore\Library\VideoDuration;
 use Core45\VideoCore\Models\VideoCoreVideo;
+use Core45\VideoCore\Support\AdminAbilities;
+use Core45\VideoCore\Support\Uuid;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -23,6 +26,27 @@ final readonly class PickerSearch
     public const int PER_PAGE = 10;
 
     public function __construct(private VideoAttachment $attachment) {}
+
+    /**
+     * The picker's answer, shared by every admin driver: one video by id (`$videoId` not empty) or a page of
+     * the search. Checks `videocore_access`; reads only the current account's mirror rows.
+     *
+     * @return array{data: list<array<string, mixed>>, page: int, last_page: int, total: int}
+     *
+     * @throws AuthorizationException
+     */
+    public function respond(AttachmentContext $context, string $videoId, ?string $term, ?string $state, int $page): array
+    {
+        AdminAbilities::authorizeAccess();
+
+        if ($videoId !== '') {
+            $row = Uuid::isCanonical($videoId) ? $this->find($context, $videoId) : null;
+
+            return ['data' => $row === null ? [] : [$row], 'page' => 1, 'last_page' => 1, 'total' => $row === null ? 0 : 1];
+        }
+
+        return $this->search($context, $term, $state, $page);
+    }
 
     /**
      * @return array{data: list<array<string, mixed>>, page: int, last_page: int, total: int}
@@ -87,8 +111,8 @@ final readonly class PickerSearch
             'selectable' => $reason === null && $embed !== null,
             'reason' => $reason,
             'embed_url' => $embed,
-            'poster_url' => $video->has_poster && ! $video->isTombstone() && Route::has('admin.videocore.library.poster')
-                ? route('admin.videocore.library.poster', $video->video_id, false)
+            'poster_url' => $video->has_poster && ! $video->isTombstone() && Route::has('videocore.api.poster')
+                ? route('videocore.api.poster', $video->video_id, false)
                 : null,
             'detail_url' => Route::has('admin.videocore.library.show') ? route('admin.videocore.library.show', $video->video_id, false) : null,
         ];

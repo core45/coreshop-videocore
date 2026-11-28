@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
 use Core45\VideoCore\Contracts\VideoCoreApi;
 use Core45\VideoCore\Data\Account;
 use Core45\VideoCore\Enums\VideoState;
@@ -29,7 +28,7 @@ use Yajra\DataTables\Facades\DataTables;
  * The library list: a server-side DataTable fed from the local mirror. Rendering rows never calls the API;
  * only the page itself asks `GET /account` (cached by the client) for the quota cards and the notice.
  */
-final class LibraryController extends Controller
+final class LibraryController
 {
     private const int MAX_PAGE_SIZE = 100;
 
@@ -183,7 +182,7 @@ final class LibraryController extends Controller
             'video' => $video,
             'items' => array_values($items),
             'detailUrl' => Route::has('admin.videocore.library.show') ? route('admin.videocore.library.show', $video->video_id) : null,
-            'posterUrl' => $video->has_poster && ! $video->isTombstone() ? route('admin.videocore.library.poster', $video->video_id) : PosterPlaceholder::dataUri(),
+            'posterUrl' => $video->has_poster && ! $video->isTombstone() ? route('videocore.api.poster', $video->video_id) : PosterPlaceholder::dataUri(),
         ])->render();
     }
 

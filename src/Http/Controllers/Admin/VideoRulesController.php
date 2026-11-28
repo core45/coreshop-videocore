@@ -4,30 +4,20 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
-use Core45\VideoCore\Api\Reason;
-use Core45\VideoCore\Contracts\VideoCoreApi;
-use Core45\VideoCore\Data\EmbedRule;
-use Core45\VideoCore\Embed\EmbedOrigin;
 use Core45\VideoCore\Enums\PathMode;
-use Core45\VideoCore\Exceptions\VideoCoreApiException;
-use Core45\VideoCore\Exceptions\VideoCoreException;
-use Core45\VideoCore\Support\EmbedRuleEnsurer;
-use Core45\VideoCore\Videos\ApiMessages;
+use Core45\VideoCore\Videos\EmbedRules;
 use Core45\VideoCore\Videos\ManagesVideoPage;
-use Core45\VideoCore\Videos\VideoWorkspace;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
 
 /**
- * The "Allowed websites" section: add a rule, remove a rule, allow all of the shop's own websites.
+ * The "Allowed websites" section of the Blade video page, thin wrappers around {@see EmbedRules}.
  */
-final class VideoRulesController extends Controller
+final class VideoRulesController
 {
     use ManagesVideoPage;
 
-    public function store(Request $request, string $video, EmbedRuleEnsurer $ensurer, VideoWorkspace $workspace): RedirectResponse
+    public function store(Request $request, string $video, EmbedRules $rules): RedirectResponse
     {
         $this->authorizeManage();
 
@@ -37,101 +27,22 @@ final class VideoRulesController extends Controller
             'path_rule' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $origin = trim($data['origin']);
+        $result = $rules->add($video, (string) $data['origin'], PathMode::from((string) $data['path_mode']), isset($data['path_rule']) ? (string) $data['path_rule'] : null);
 
-        if (preg_match('#^https://[^\s/]+/?$#i', $origin) !== 1) {
-            throw ValidationException::withMessages(['origin' => __('videocore::videos.rules.origin_hint')])->errorBag('rules');
-        }
-
-        $mode = PathMode::from($data['path_mode']);
-        $path = trim((string) ($data['path_rule'] ?? ''));
-
-        if ($mode !== PathMode::Off && ! str_starts_with($path, '/')) {
-            throw ValidationException::withMessages(['path_rule' => __('videocore::videos.rules.path_hint')])->errorBag('rules');
-        }
-
-        try {
-            $rule = $ensurer->ensure($video, $origin, $mode, $mode === PathMode::Off ? null : $path);
-        } catch (VideoCoreApiException $exception) {
-            if ($exception->is(Reason::InvalidOrigin)) {
-                return redirect()->to($this->pageUrl($video, 'rules'))
-                    ->withErrors(['origin' => __('videocore::videos.errors.invalid_origin')], 'rules')
-                    ->withInput();
-            }
-
-            return $this->failedOnForm($video, 'rules', 'rules', $exception, ['origin', 'path_rule']);
-        } catch (VideoCoreException $exception) {
-            return $this->failed($video, 'rules', $exception);
-        }
-
-        $workspace->refresh($video);
-
-        return $this->succeeded($video, 'rules', __('videocore::videos.saved.rule', ['origin' => $rule->origin]));
+        return $this->respond($result, $video, 'rules', 'rules');
     }
 
-    public function destroy(string $video, string $rule, VideoCoreApi $api, VideoWorkspace $workspace): RedirectResponse
+    public function destroy(string $video, string $rule, EmbedRules $rules): RedirectResponse
     {
         $this->authorizeManage();
 
-        try {
-            $api->removeEmbedRule($video, $rule);
-        } catch (VideoCoreApiException $exception) {
-            // A retry after a lost answer ("not found") means the rule is already gone.
-            if (! $exception->is(Reason::EmbedRuleNotFound)) {
-                return $this->failed($video, 'rules', $exception);
-            }
-        } catch (VideoCoreException $exception) {
-            return $this->failed($video, 'rules', $exception);
-        }
-
-        $workspace->refresh($video);
-
-        return $this->succeeded($video, 'rules', __('videocore::videos.saved.rule_removed'));
+        return $this->respond($rules->remove($video, $rule), $video, 'rules', 'rules');
     }
 
-    /**
-     * Allows every configured shop origin that has no rule yet. A rule that exists is left as it is, so
-     * a narrower path restriction the owner set is never widened by this button.
-     */
-    public function addShopOrigins(string $video, VideoCoreApi $api, EmbedRuleEnsurer $ensurer, VideoWorkspace $workspace): RedirectResponse
+    public function addShopOrigins(string $video, EmbedRules $rules): RedirectResponse
     {
         $this->authorizeManage();
 
-        $wanted = [];
-
-        foreach ((array) config('videocore.origins', []) as $origin) {
-            $canonical = is_string($origin) ? EmbedOrigin::normalize($origin) : null;
-
-            if ($canonical !== null) {
-                $wanted[$canonical] = $canonical;
-            }
-        }
-
-        if ($wanted === []) {
-            return $this->refused($video, 'rules', __('videocore::videos.rules.no_shop_origins'));
-        }
-
-        $added = 0;
-
-        try {
-            $existing = array_map(static fn (EmbedRule $rule): string => $rule->origin, $api->listEmbedRules($video));
-
-            foreach ($wanted as $origin) {
-                if (! in_array($origin, $existing, true)) {
-                    $ensurer->ensure($video, $origin);
-                    $added++;
-                }
-            }
-        } catch (VideoCoreException $exception) {
-            $workspace->refresh($video);
-
-            return redirect()->to($this->pageUrl($video, 'rules'))->with('videocore_error', ApiMessages::forException($exception));
-        }
-
-        $workspace->refresh($video);
-
-        return $this->succeeded($video, 'rules', $added === 0
-            ? __('videocore::videos.saved.shop_origins_already')
-            : __('videocore::videos.saved.shop_origins', ['count' => $added]));
+        return $this->respond($rules->addShopOrigins($video), $video, 'rules', 'rules');
     }
 }

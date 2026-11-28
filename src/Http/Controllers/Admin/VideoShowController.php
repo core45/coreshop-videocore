@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Core45\VideoCore\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
 use Core45\VideoCore\Contracts\VideoCoreApi;
 use Core45\VideoCore\Data\EmbedCode;
 use Core45\VideoCore\Data\EmbedRule;
@@ -20,7 +19,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 
-final class VideoShowController extends Controller
+final class VideoShowController
 {
     use ManagesVideoPage;
 
@@ -133,8 +132,8 @@ final class VideoShowController extends Controller
      */
     private function posterUrl(VideoSnapshot $video): ?string
     {
-        return $video->hasPoster && ! $video->isDeleted() && Route::has('admin.videocore.library.poster')
-            ? route('admin.videocore.library.poster', ['video' => $video->id])
+        return $video->hasPoster && ! $video->isDeleted() && Route::has('videocore.api.poster')
+            ? route('videocore.api.poster', ['video' => $video->id])
             : null;
     }
 }

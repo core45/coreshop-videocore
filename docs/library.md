@@ -1,7 +1,7 @@
 # Library list, "used in" scanner and poster redirect
 
 Route names: `admin.videocore.library.index` (page), `admin.videocore.library.data` (DataTables JSON),
-`admin.videocore.library.poster` (`GET admin/videocore/library/videos/{video}/poster`). All need `videocore_access`.
+`videocore.api.poster` (`GET admin/videocore/library/videos/{video}/poster`). All need `videocore_access`.
 The detail route `admin.videocore.library.show` belongs to the video page area; the list links to it only when
 `Route::has()` it.
 
