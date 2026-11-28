@@ -33,6 +33,8 @@ customer who owns the lesson. Level 2 needs `VIDEOCORE_EMBED_SECRET`; without it
   shop-specific is configuration: the content catalogue, the admin driver (Blade or Filament), the permission
   driver (CoreShop 9 tables, spatie/laravel-permission or none), route prefixes and middleware, and the lesson
   access rule. See `docs/configuration.md` for every key and the CoreShop 9 and Filament profiles.
+- Filament 5 shops: register `Core45\VideoCore\Filament\VideoCorePlugin` in the panel and use `VideoCoreField`
+  for the video inputs (`docs/filament.md`).
 
 ## What the package registers
 
