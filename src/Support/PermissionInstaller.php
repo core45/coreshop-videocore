@@ -10,7 +10,8 @@ use Core45\VideoCore\Permissions\PermissionDrivers;
 
 /**
  * The admin permissions of the VideoCore integration (`videocore_access`, `videocore_manage`), installed
- * through the driver of `videocore.permissions.driver` ({@see PermissionDrivers}). Used by the package
+ * through the bound {@see PermissionDriver} (by default the driver of `videocore.permissions.driver`,
+ * {@see PermissionDrivers}; a shop may bind its own). Used by the package
  * migration and `php artisan videocore:permissions`; idempotent.
  */
 final class PermissionInstaller
@@ -23,7 +24,7 @@ final class PermissionInstaller
 
     public function driver(): PermissionDriver
     {
-        return resolve(PermissionDrivers::class)->resolve();
+        return resolve(PermissionDriver::class);
     }
 
     /**

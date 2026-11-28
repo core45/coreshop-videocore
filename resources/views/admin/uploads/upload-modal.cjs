@@ -311,8 +311,10 @@
                 setStatus(text.done, 'success');
                 var target = null;
                 try {
-                    var url = new URL(result.json.redirect, root.location.href);
-                    target = url.origin === root.location.origin ? url.href : null;
+                    // A null redirect (no Blade video page, for example under the Filament admin) stays on the page.
+                    var redirect = result.json && typeof result.json.redirect === 'string' ? result.json.redirect : '';
+                    var url = redirect === '' ? null : new URL(redirect, root.location.href);
+                    target = url !== null && url.origin === root.location.origin ? url.href : null;
                 } catch (e) {
                     target = null;
                 }
