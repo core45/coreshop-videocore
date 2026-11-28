@@ -1,0 +1,2 @@
+{{-- Thumbnail cell. Variables: $video, $posterUrl (the poster redirect route, or an inline placeholder), $detailUrl. --}}
+@if($detailUrl)<a href="{{ $detailUrl }}">@endif<img loading="lazy" src="{{ $posterUrl }}" width="80" height="45" style="object-fit: cover; background: #e4e7ea;" alt="{{ __('videocore::library.poster_alt', ['title' => $video->title ?? __('videocore::library.untitled')]) }}">@if($detailUrl)</a>@endif
