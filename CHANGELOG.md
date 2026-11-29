@@ -5,6 +5,10 @@ All notable changes to `core45/coreshop-videocore` are documented here. The form
 
 ## [Unreleased]
 
+### Changed
+
+- The package is on Packagist: the README install step no longer needs a `vcs` repository entry.
+
 ## [1.0.0] - 2026-11-28
 
 First tagged release. VideoCore integration for CoreShop shops: manage videos hosted on a VideoCore platform
