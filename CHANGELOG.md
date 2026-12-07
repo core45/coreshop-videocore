@@ -5,6 +5,8 @@ All notable changes to `core45/coreshop-videocore` are documented here. The form
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-07
+
 ### Added
 
 - Laravel Boost support: `resources/boost/guidelines/core.blade.php` and the `videocore-development` skill ship with the package, so `php artisan boost:install` offers them in a shop.
