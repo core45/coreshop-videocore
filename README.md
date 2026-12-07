@@ -148,6 +148,10 @@ $fake->failNextAsUnavailable();   // the next API call throws VideoCoreUnavailab
 The fake keeps the contract's rules (404 for unknown ids, tombstones in `updated_since` listings,
 `already_archived`, `already_deleted`, ...). See `docs/client.md` for the full list.
 
+## Laravel Boost
+
+The package ships AI guidelines and a `videocore-development` skill in `resources/boost/`. In a shop that uses Laravel Boost, `php artisan boost:install` (or `boost:update`) offers them under third-party packages.
+
 ## Tests
 
 The package tests run with Orchestra Testbench (see `tests/README.md`): `vendor/bin/pest`.
