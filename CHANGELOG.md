@@ -5,6 +5,14 @@ All notable changes to `core45/coreshop-videocore` are documented here. The form
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-18
+
+### Fixed
+
+- The `videocore-development` Boost skill's `description` is now quoted. Its unquoted colon made the
+  frontmatter invalid YAML, so `php artisan boost:install` skipped the skill with "A colon cannot be used in an
+  unquoted mapping value". A unit test now parses every shipped skill's frontmatter.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added

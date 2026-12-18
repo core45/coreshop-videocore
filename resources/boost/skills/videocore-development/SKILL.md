@@ -1,6 +1,6 @@
 ---
 name: videocore-development
-description: Wire and use core45/coreshop-videocore in a CoreShop shop: VideoCoreField in Filament forms, the x-videocore player component, videocore_access and videocore_manage permissions, the videocore:doctor, sync, adopt and permissions commands, and testing with FakeVideoCoreApi.
+description: "Wire and use core45/coreshop-videocore in a CoreShop shop: VideoCoreField in Filament forms, the x-videocore player component, videocore_access and videocore_manage permissions, the videocore:doctor, sync, adopt and permissions commands, and testing with FakeVideoCoreApi."
 ---
 
 # VideoCore development (core45/coreshop-videocore)
